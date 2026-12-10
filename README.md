@@ -51,10 +51,10 @@ Die Wurzel des Projekts ist der nächste übergeordnete Ordner mit `pyproject.to
 |---|---|
 | Links | Projektbaum mit Suche; die Zahl ist die Anzahl der Aufrufe im gewählten Lauf |
 | Mitte, Architektur | Kinder des gewählten Knotens als Graph. Farbige Kanten sind zur Laufzeit beobachtete Aufrufe, gefärbt nach **Aufrufkette**: Alles, was ein von außen kommender Aufruf in dieser Ansicht auslöst, hat dieselbe Farbe und denselben Buchstaben (A, B, C …; ab der vierten Kette grau). Die Legende oben links hebt eine Kette beim Überfahren hervor. Graue gestrichelte Kanten stammen nur aus der statischen Analyse. Gestrichelte Kästen liegen außerhalb des aktuellen Ausschnitts. Doppelklick geht eine Ebene tiefer. |
-| Mitte, Funktion | Kontrollflussgraph der Anweisungen (Verzweigungen, Schleifen, `try`, `match`, `with`, `return`, `raise`) in Code-Reihenfolge neben dem Quelltext. Ausführungszähler je Zeile; der Weg des gewählten Aufrufs ist blau; im Quelltext stehen neben jeder Zeile die Werte, die sie gesetzt hat. |
+| Mitte, Funktion | Kontrollflussgraph der Anweisungen (Verzweigungen, Schleifen, `try`, `match`, `with`, `return`, `raise`) in Code-Reihenfolge neben dem Quelltext (Trenner dazwischen ist verschiebbar). Ausführungszähler je Zeile; der Weg des gewählten Aufrufs ist blau; im Quelltext stehen neben jeder Zeile die Werte, die sie gesetzt hat. |
 | Mitte, Modul | Umschalter "Structure / Code flow": die Funktionen und Klassen des Moduls, oder sein Code auf oberster Ebene Schritt für Schritt. Skripte ohne Funktionen öffnen direkt im Code-Ablauf. |
 | Unten | Alle aufgezeichneten Aufrufe der Funktion mit Argumenten → Rückgabewert, oder der komplette Aufrufbaum des Laufs |
-| Rechts | Inspektor: Argumente (rein), Rückgabewert, `yield`-Wert oder Exception (raus), lokale Variablen nach dem aktuellen Schritt (geänderte sind markiert), die Aufrufe, die diese Zeile ausgelöst hat, und alle Kind-Aufrufe |
+| Rechts | Inspektor in Ablaufreihenfolge: Argumente (rein), lokale Variablen nach dem aktuellen Schritt (geänderte sind markiert), die Aufrufe dieser Zeile und alle Kind-Aufrufe, zuletzt Rückgabewert, `yield`-Wert oder Exception (raus) |
 
 Bedienung:
 - Einen Aufruf unten anklicken, dann mit ← / → (oder dem Schieberegler) Anweisung für Anweisung durchgehen. Ein Klick auf eine Quelltextzeile springt zu ihrer nächsten Ausführung.
@@ -64,14 +64,15 @@ Bedienung:
 - "history" an einer lokalen Variablen: alle Werte, die sie während des Aufrufs hatte, mit Zeile; Zahlen auch als Kurve. Ein Klick springt zu dem Schritt.
 - Kästen lassen sich verschieben; die Anordnung merkt sich der Browser pro Ansicht. "Auto layout" stellt die automatische Anordnung wieder her.
 - Wird bei offener Seite ein neuer Lauf aufgezeichnet, erscheint oben "New run N: show".
+- "?" oben rechts zeigt eine Kurzübersicht der Bedienung.
 
 ### Arrays und Tensoren
 
-- 2-D als Heatmap (viridis; bei Werten beiderseits von 0 automatisch eine divergierende Skala), `HxWx3`/`CxHxW` als RGB-Bild, `CxHxW` mit vielen Kanälen als Kanalraster
+- 2-D als Heatmap (viridis; liegen nennenswerte Werte auf beiden Seiten von 0, wie bei Gewichten oder Gradienten, automatisch eine divergierende Skala um 0), `HxWx3`/`CxHxW` als RGB-Bild, `CxHxW` mit vielen Kanälen als Kanalraster
 - Beliebige Dimensionen: pro Achse festlegen, ob sie angezeigt oder auf einen Index fixiert wird
 - Zoom mit scharfen Pixeln, Farbleiste, Wert unter dem Mauszeiger
 - Min, Max, Mittelwert, Standardabweichung, Anzahl NaN/Inf, Histogramm; 1-D-Daten als Linienplot
-- Tensoren zusätzlich mit `device`, `requires_grad`, `grad_fn` und Gradientenstatistik; `nn.Module` mit Parametertabelle
+- Tensoren zusätzlich mit `device`, `requires_grad`, `grad_fn` und Gradientenstatistik; `nn.Module` mit Parametertabelle inklusive Norm der Gewichte und Gradienten (so sieht man jeden Trainingsschritt)
 - Pandas-DataFrames als Tabelle, PIL-Bilder als Bild
 
 ## Grenzen und Stellschrauben
@@ -98,7 +99,7 @@ Jede aufgezeichnete Python-Zeile und jeder Aufruf kostet etwa 5 bis 20 µs. Code
 
 Weitere Punkte:
 - Werte werden zum Zeitpunkt des Ereignisses kopiert, spätere Änderungen beeinflussen die Aufzeichnung nicht. Schnappschüsse rufen keine Properties auf. `__repr__` eigener Klassen wird aufgerufen, Fehler darin werden abgefangen.
-- Mutationen werden bei Listen, Dicts, Objektattributen, NumPy-Arrays (Prüfsumme) und Tensoren (`_version`) erkannt.
+- Änderungen an Objekten werden auch erkannt, wenn die Variable dieselbe bleibt: Listen, Dicts, Attribute und `__slots__` (eine Ebene tief), NumPy-Arrays (Prüfsumme), Tensoren (`_version`), PyTorch-Modelle (Gewichte, Gradienten, train/eval) und Pandas-DataFrames (neue Spalten, geänderte Zellen).
 - Comprehensions und Generator-Ausdrücke erscheinen nicht als eigene Aufrufe; ihre Wirkung sieht man in der umgebenden Funktion.
 - Threads werden aufgezeichnet; jeder Thread beginnt im Aufrufbaum als eigene Wurzel. Generatoren und Coroutinen erscheinen als mehrere Abschnitte (erster Aufruf, dann "resumed" bis zum nächsten `yield`/`await`).
 - Unterprozesse (`multiprocessing`, ein PyTorch-`DataLoader` mit `num_workers > 0`, `subprocess`) werden nicht aufgezeichnet; das Programm läuft trotzdem normal. Für die Analyse ist `num_workers=0` hilfreich.
@@ -113,8 +114,11 @@ pytest
 cd frontend
 npm install
 npm run dev      # Vite auf :5173, leitet /api an pygraph serve (:8765) weiter
+npm run lint     # React-Hook-Regeln (läuft auch in der CI)
 npm run build    # schreibt nach src/pygraph/web/static
 ```
+
+Die CI testet bei jedem Push Ubuntu (Python 3.10, 3.14) und Windows (3.12), dazu Torch/Pandas/PIL, Frontend und Wheel. Die volle Matrix mit macOS und allen Python-Versionen läuft montags und per "Run workflow" im Actions-Tab (macOS-Minuten zählen bei privaten Repos zehnfach).
 
 Aufbau:
 
@@ -126,7 +130,8 @@ src/pygraph/
   store/      SQLite-Ablage (Läufe, Aufrufe, Schritte, Werte, Blobs)
   server/     FastAPI-API + Auslieferung der Oberfläche
 frontend/     React + TypeScript + React Flow + ELK
-examples/     image_pipeline (NumPy), torch_cnn (PyTorch)
+examples/     image_pipeline (NumPy), torch_cnn (PyTorch), edge_cases (Rekursion,
+              Exceptions, Generatoren, async, Threads, match, try/finally …)
 ```
 
 Das gebaute Frontend unter `src/pygraph/web/static` ist eingecheckt, damit `pip install git+…` ohne Node funktioniert. Nach Änderungen am Frontend also `npm run build` ausführen und das Ergebnis mit committen.
