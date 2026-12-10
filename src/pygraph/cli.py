@@ -43,12 +43,47 @@ def _cmd_run(ns) -> int:
     return 0 if summary["status"] == "ok" else 1
 
 
+DEFAULT_PORT = 8765
+
+
+def _port_free(host: str, port: int) -> bool:
+    import socket
+    with socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_STREAM) as s:
+        try:
+            s.bind((host, port))
+        except OSError:
+            return False
+    return True
+
+
+def _pick_port(host: str, requested: int | None) -> int | None:
+    """The requested port, or the first free one from the default on."""
+    if requested is not None:
+        return requested if _port_free(host, requested) else None
+    for port in range(DEFAULT_PORT, DEFAULT_PORT + 50):
+        if _port_free(host, port):
+            return port
+    return None
+
+
 def _cmd_serve(ns) -> int:
     import uvicorn
     from .server import create_app
     from .tracer.runner import default_db
     root = Path(ns.path).resolve()
+    if not root.is_dir():
+        print(f"[pygraph] not a directory: {root}", file=sys.stderr)
+        return 2
     db = Path(ns.db) if ns.db else default_db(root)
+    port = _pick_port(ns.host, ns.port)
+    if port is None:
+        what = f"port {ns.port} is" if ns.port is not None else "no free port found, ports are all"
+        print(f"[pygraph] {what} in use (another pygraph serve still running?). "
+              f"Stop it or choose one with --port.", file=sys.stderr)
+        return 1
+    if ns.port is None and port != DEFAULT_PORT:
+        print(f"[pygraph] port {DEFAULT_PORT} is in use, using {port}", file=sys.stderr)
+    ns.port = port
     app = create_app(root, db)
     url = f"http://{ns.host}:{ns.port}/"
     print(f"[pygraph] serving {root} at {url}  (trace db: {db})", file=sys.stderr)
@@ -88,7 +123,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("path", nargs="?", default=".")
     s.add_argument("--db", help="trace database (default: <path>/.pygraph/trace.db)")
     s.add_argument("--host", default="127.0.0.1")
-    s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--port", type=int, default=None, help=f"default: {DEFAULT_PORT} or the next free one")
     s.add_argument("--no-browser", action="store_true")
     s.set_defaults(func=_cmd_serve)
     return p
