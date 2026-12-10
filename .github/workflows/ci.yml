@@ -1,9 +1,19 @@
 name: CI
 
+# Private repo: Windows minutes count double and macOS minutes ten times.
+# Pushes run a small matrix; the full one (incl. macOS) runs weekly or on demand.
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Run the full OS x Python matrix"
+        type: boolean
+        default: true
 
 # a new push supersedes the previous run on the same branch
 concurrency:
@@ -11,18 +21,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.pick.outputs.include }}
+    steps:
+      - id: pick
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event.inputs.full }}" = "true" ]; then
+            inc='['
+            for os in ubuntu-latest windows-latest macos-latest; do
+              for py in 3.10 3.11 3.12 3.13 3.14; do
+                inc="$inc{\"os\":\"$os\",\"python\":\"$py\"},"
+              done
+            done
+            inc="${inc%,}]"
+          else
+            inc='[{"os":"ubuntu-latest","python":"3.10"},{"os":"ubuntu-latest","python":"3.14"},{"os":"windows-latest","python":"3.12"}]'
+          fi
+          echo "include=$inc" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: matrix
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
-        # macOS runners are scarce: oldest and newest Python are enough there
-        exclude:
-          - { os: macos-latest, python: "3.11" }
-          - { os: macos-latest, python: "3.12" }
-          - { os: macos-latest, python: "3.13" }
+        include: ${{ fromJSON(needs.matrix.outputs.include) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -57,6 +83,8 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
+      - name: committed web UI is up to date
+        run: git diff --exit-code --stat -- src/pygraph/web/static || (echo "::error::run 'npm run build' in frontend/ and commit src/pygraph/web/static" && exit 1)
 
   wheel:
     runs-on: ubuntu-latest
