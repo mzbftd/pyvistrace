@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../state";
 import { KIND_ICON, ancestry, displayName, isFlowKind } from "../format";
 
@@ -7,6 +7,12 @@ function TreeItem({ id, depth, open, toggle, filter }: {
 }) {
   const { project, focus, setFocus, select, overview } = useApp();
   const n = project!.nodes[id];
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  // keep the open node in view when it was opened from the graph or a link
+  // (hooks stay above the early return below)
+  useEffect(() => {
+    if (focus === id) rowRef.current?.scrollIntoView({ block: "nearest" });
+  }, [focus, id]);
   if (filter && !filter.has(id)) return null;
   const kids = n.children.filter((c) => project!.nodes[c]?.kind !== "lambda");
   const isOpen = open.has(id) || (filter !== null && kids.length > 0);
@@ -14,6 +20,7 @@ function TreeItem({ id, depth, open, toggle, filter }: {
   return (
     <>
       <div
+        ref={rowRef}
         className={`tree-item${focus === id ? " focus" : ""}`}
         style={{ paddingLeft: 6 + depth * 14 }}
         onClick={() => {
