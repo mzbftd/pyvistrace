@@ -72,7 +72,15 @@ Bedienung:
 
 ## Grenzen und Stellschrauben
 
-Aufzeichnen kostet Zeit. Im mitgelieferten Bildbeispiel dauert ein Lauf mit Zeilenschritten etwa 6,5-mal so lange wie ohne Aufzeichnung (1,37 s statt 0,21 s), mit `--no-lines` etwa 1,4-mal so lange. Code mit langen reinen Python-Schleifen wird stärker gebremst, weil nach jeder Zeile die lokalen Variablen geprüft werden. Deshalb gibt es Grenzen:
+Aufzeichnen kostet Zeit, wie viel hängt davon ab, wo das Programm seine Zeit verbringt. Gemessen auf einem Windows-Laptop mit Python 3.14:
+
+| Programm | ohne pygraph | mit Zeilenschritten | `--no-lines` |
+|---|---|---|---|
+| Bildbeispiel (`examples/image_pipeline`, viele kleine Python-Schleifen) | 0,02 s | 0,58 s | 0,12 s |
+| `fib(22)`, 57 000 winzige rekursive Aufrufe | 0,003 s | 1,15 s | 0,65 s |
+| 128-MB-Array, Rechenarbeit in NumPy | 0,3 s | 1,1 s | – |
+
+Jede aufgezeichnete Python-Zeile und jeder Aufruf kostet etwa 5 bis 20 µs. Code, der seine Zeit in NumPy- oder Torch-Funktionen verbringt, wird deshalb nur wenige Male langsamer, reine Python-Schleifen 20- bis 30-mal, und sehr viele winzige Funktionsaufrufe (wie `fib`) sind der ungünstigste Fall. Dazu kommt einmalig die statische Analyse des Projekts (bei 400 Dateien wie NumPy etwa 5 s). Deshalb gibt es Grenzen:
 
 | Option | Standard | Wirkung |
 |---|---|---|
