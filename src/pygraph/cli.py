@@ -41,7 +41,7 @@ def _cmd_run(ns) -> int:
     vlimits = Limits(max_array_bytes=int(ns.max_array_mb * 2**20))
     summary = run(ns.target, ns.args, root=ns.root, module=ns.module, db=ns.db, limits=limits,
                   value_limits=vlimits, backend=ns.backend)
-    return 0 if summary["status"] == "ok" else 1
+    return summary["exit_code"]
 
 
 def _cmd_runs(ns) -> int:

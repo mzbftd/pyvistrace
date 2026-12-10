@@ -105,10 +105,12 @@ class SettraceBackend:
         self._prev = None
         # ids of generator/coroutine frames that have yielded and not finished
         self._suspended: set[int] = set()
+        # other threads keep their trace function after stop(); this switches them off
+        self.active = False
 
     def _tracer(self, frame, event, arg):
         r = self.r
-        if event != "call":
+        if event != "call" or not self.active:
             return None
         code = frame.f_code
         if r.info(code) is None:
@@ -120,6 +122,8 @@ class SettraceBackend:
         suspended = self._suspended
 
         def local(frame, event, arg):
+            if not self.active:
+                return None
             if event == "line":
                 pending["exc"] = None  # a caught exception does not end the frame
                 r.on_line(code, frame, frame.f_lineno)
@@ -143,11 +147,13 @@ class SettraceBackend:
         return local
 
     def start(self) -> None:
+        self.active = True
         self._prev = sys.gettrace()
         threading.settrace(self._tracer)
         sys.settrace(self._tracer)
 
     def stop(self) -> None:
+        self.active = False
         sys.settrace(self._prev)
         threading.settrace(None)  # type: ignore[arg-type]
 

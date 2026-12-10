@@ -79,6 +79,7 @@ class Recorder:
         self.ser = serializer or Serializer()
         self._codes: dict[types.CodeType, CodeInfo | None] = {}
         self._tls = threading.local()
+        self._stacks: list[tuple[threading.Thread, list]] = []  # every thread's call stack
         self._seq = itertools.count(1)
         self._t0 = time.perf_counter()
         self.n_calls = 0
@@ -153,6 +154,7 @@ class Recorder:
         if st is None:
             st = self._tls.stack = []
             self._tls.busy = False
+            self._stacks.append((threading.current_thread(), st))
         return st
 
     def busy(self) -> bool:
@@ -348,12 +350,18 @@ class Recorder:
             self._finish(act, frame, kind="unwind", value=exc)
 
     def close_open_calls(self) -> None:
-        """Finish calls still on this thread's stack (program exited mid-call)."""
-        stack = getattr(self._tls, "stack", None) or []
-        while stack:
-            act = stack.pop()
-            act.truncated = True
-            self._finish(act, act.frame, kind="lost")
+        """Write calls that never returned: the program exited inside them, or
+        they run on threads (e.g. daemons) still going when recording stops.
+        Without this their recorded child calls would point to missing parents.
+        Call after the event source has stopped."""
+        me = threading.current_thread()
+        for thread, stack in self._stacks:
+            while stack:
+                act = stack.pop()
+                act.truncated = True
+                if thread is not me:
+                    act.last_line = None  # its frame may still be running: don't read its locals
+                self._finish(act, act.frame, kind="lost")
 
     def stats(self) -> dict:
         return {"calls": self.n_calls, "skipped_calls": self.n_skipped, "saturated": self.saturated,

@@ -86,3 +86,35 @@ def test_node_ids_keep_file_name_case(tmp_path):
     run(str(proj / "Main.py"), [], root=proj, db=db, quiet=True)
     ids = {r[2] for r in TraceStore(db).call_rows(1)}
     assert ids == {"Main", "MyPkg.__init__", "MyPkg.Helpers", "Main:Go", "MyPkg.Helpers:Work"}
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_daemon_thread_calls_keep_their_parent_and_exit_code(tmp_path, backend):
+    """A daemon thread still running at exit: its open call must be written so
+    the calls it made are not orphaned; the program's exit code is kept."""
+    from conftest import write_project
+    from pygraph import cli
+
+    proj = write_project(tmp_path / "d", {"main.py": """
+        import sys, threading, time
+
+        def tick(i):
+            return i
+
+        def background():
+            i = 0
+            while True:
+                tick(i)
+                i += 1
+                time.sleep(0.005)
+
+        threading.Thread(target=background, daemon=True).start()
+        time.sleep(0.1)
+        sys.exit(3)
+    """})
+    db = tmp_path / "t.db"
+    assert cli.main(["run", "--root", str(proj), "--db", str(db), "--backend", backend, str(proj / "main.py")]) == 3
+    rows = TraceStore(db).call_rows(1)
+    ids = {r[0] for r in rows}
+    assert [r for r in rows if r[1] is not None and r[1] not in ids] == []
+    assert any(r[2] == "main:background" for r in rows)

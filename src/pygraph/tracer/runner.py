@@ -48,7 +48,7 @@ def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, 
     path_entry = str(root) if module else str(Path(target).resolve().parent)
     sys.path.insert(0, path_entry)
 
-    status, error = "ok", None
+    status, error, exit_code = "ok", None, 0
     if not quiet:
         print(f"[pygraph] tracing {target} (root: {root}, backend: {be.name})", file=sys.stderr)
     be.start()
@@ -61,10 +61,14 @@ def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, 
         code = exc.code
         if code not in (None, 0):
             status, error = "exit", f"SystemExit({code!r})"
+            # same exit status Python itself would give
+            exit_code = code if isinstance(code, int) else 1
+            if not isinstance(code, int) and not quiet:
+                print(code, file=sys.stderr)
     except KeyboardInterrupt:
-        status, error = "interrupted", "KeyboardInterrupt"
+        status, error, exit_code = "interrupted", "KeyboardInterrupt", 130
     except BaseException:
-        status, error = "error", traceback.format_exc(limit=30)
+        status, error, exit_code = "error", traceback.format_exc(limit=30), 1
     finally:
         be.stop()
         recorder.close_open_calls()
@@ -77,8 +81,8 @@ def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, 
     stats = recorder.stats()
     writer.end_run(status, error, stats)
     writer.close()
-    summary = {"run_id": run_id, "status": status, "error": error, "db": str(db_path), "root": str(root),
-               **stats}
+    summary = {"run_id": run_id, "status": status, "error": error, "exit_code": exit_code,
+               "db": str(db_path), "root": str(root), **stats}
     if not quiet:
         print(f"[pygraph] run {run_id}: {status}, {stats['calls']} calls recorded -> {db_path}",
               file=sys.stderr)
