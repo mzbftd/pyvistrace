@@ -174,7 +174,8 @@ function ordered(cfg: Cfg): CfgNode[] {
 
 function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: StepsResponse | null; stepIdx: number }) {
   const [lay, setLay] = useState<{ nodes: Record<string, { x: number; y: number }>; routes: Record<string, Route> } | null>(null);
-  const { setCenter, getZoom } = useReactFlow();
+  const { setCenter, getZoom, getViewport } = useReactFlow();
+  const boxRef = useRef<HTMLDivElement | null>(null);
   const { project } = useApp();
   const manual = useManualLayout(project ? `cfg|${project.root}|${detail.id}` : null);
   const cfg = detail.cfg!;
@@ -223,9 +224,17 @@ function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: Steps
     lastCentered.current = activeId;
     const p = manual.place(activeId, lay.nodes[activeId]);
     const n = cfg.nodes.find((x) => x.id === activeId);
-    if (p && n) {
+    const box = boxRef.current?.getBoundingClientRect();
+    if (p && n && box) {
       const sz = nodeSize(n);
-      setCenter(p.x + sz.width / 2, p.y + sz.height / 2, { zoom: Math.max(getZoom(), 0.8), duration: 250 });
+      // pan only when the statement is (partly) out of view; keep the zoom the user chose
+      const { x, y, zoom } = getViewport();
+      const left = p.x * zoom + x, top = p.y * zoom + y;
+      const right = left + sz.width * zoom, bottom = top + sz.height * zoom;
+      const margin = 24;
+      if (left < margin || top < margin || right > box.width - margin || bottom > box.height - margin) {
+        setCenter(p.x + sz.width / 2, p.y + sz.height / 2, { zoom: getZoom(), duration: 250 });
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, lay, cfg, setCenter, getZoom]);
@@ -274,7 +283,7 @@ function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: Steps
     };
   });
   return (
-    <div className="arch-wrap">
+    <div className="arch-wrap" ref={boxRef}>
       <ReactFlow
         nodes={nodes}
         edges={edges}

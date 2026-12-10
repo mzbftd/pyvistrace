@@ -170,8 +170,9 @@ function ModuleViewToggle() {
 
 function Main() {
   const { project, error, focus, codeView } = useApp();
-  const [sideW, setSideW] = useState(260);
-  const [inspW, setInspW] = useState(420);
+  // start sizes follow the window, so laptops keep room for the graph
+  const [sideW, setSideW] = useState(() => Math.round(Math.min(260, Math.max(180, window.innerWidth * 0.15))));
+  const [inspW, setInspW] = useState(() => Math.round(Math.min(440, Math.max(300, window.innerWidth * 0.27))));
   const [bottomH, setBottomH] = useState(220);
   if (error)
     return (
