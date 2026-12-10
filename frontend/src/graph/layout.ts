@@ -20,31 +20,53 @@ export async function layout(
   direction: "RIGHT" | "DOWN",
   opts: Record<string, string> = {},
 ): Promise<Record<string, { x: number; y: number }>> {
-  const graph = {
-    id: "root",
-    layoutOptions: {
-      "elk.algorithm": "layered",
-      "elk.direction": direction,
-      "elk.layered.spacing.nodeNodeBetweenLayers": direction === "DOWN" ? "34" : "140",
-      "elk.spacing.nodeNode": direction === "DOWN" ? "26" : "28",
-      "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
-      "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
-      "elk.edgeRouting": "SPLINES",
-      "elk.separateConnectedComponents": "true",
-      "elk.spacing.componentComponent": "60",
-      ...opts,
-    },
-    children: nodes.map((n) => ({ id: n.id, width: n.width, height: n.height })),
-    edges: edges
-      .filter((e) => e.source !== e.target)
-      .map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] })),
-  };
-  const res = await elk.layout(graph);
+  const real = edges.filter((e) => e.source !== e.target);
+  const linked = new Set(real.flatMap((e) => [e.source, e.target]));
+  const connected = nodes.filter((n) => linked.has(n.id));
+  // Nodes without any edge: ELK would string them out in one long row, which
+  // makes "fit view" shrink everything. They go into a grid below instead.
+  const isolated = nodes.filter((n) => !linked.has(n.id));
   const out: Record<string, { x: number; y: number }> = {};
-  for (const c of res.children ?? []) out[c.id] = { x: c.x ?? 0, y: c.y ?? 0 };
+  let bottom = 0;
+  let right = 0;
+  if (connected.length) {
+    const res = await elk.layout({
+      id: "root",
+      layoutOptions: {
+        "elk.algorithm": "layered",
+        "elk.direction": direction,
+        "elk.layered.spacing.nodeNodeBetweenLayers": direction === "DOWN" ? "34" : "140",
+        "elk.spacing.nodeNode": direction === "DOWN" ? "26" : "28",
+        "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
+        "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
+        "elk.edgeRouting": "SPLINES",
+        "elk.separateConnectedComponents": "true",
+        "elk.spacing.componentComponent": "60",
+        ...opts,
+      },
+      children: connected.map((n) => ({ id: n.id, width: n.width, height: n.height })),
+      edges: real.map((e) => ({ id: e.id, sources: [e.source], targets: [e.target] })),
+    });
+    for (const c of res.children ?? []) {
+      out[c.id] = { x: c.x ?? 0, y: c.y ?? 0 };
+      bottom = Math.max(bottom, (c.y ?? 0) + (c.height ?? 0));
+      right = Math.max(right, (c.x ?? 0) + (c.width ?? 0));
+    }
+  }
+  if (isolated.length) {
+    const gap = 24;
+    const cellW = Math.max(...isolated.map((n) => n.width)) + gap;
+    const cellH = Math.max(...isolated.map((n) => n.height)) + gap;
+    // about as wide as the connected part, and never a single long row
+    const byRatio = Math.ceil(Math.sqrt((isolated.length * cellH * 1.6) / cellW));
+    const cols = Math.max(1, Math.min(isolated.length, Math.max(byRatio, Math.floor(right / cellW))));
+    const top = connected.length ? bottom + 80 : 0;
+    isolated.forEach((n, i) => {
+      out[n.id] = { x: (i % cols) * cellW, y: top + Math.floor(i / cols) * cellH };
+    });
+  }
   return out;
 }
-
 export interface RoutedEdge extends LayoutEdge {
   label?: string | null;
 }

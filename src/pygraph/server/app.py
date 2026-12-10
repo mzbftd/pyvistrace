@@ -6,6 +6,7 @@ import threading
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -50,6 +51,8 @@ def create_app(root: str | Path, db: str | Path) -> FastAPI:
     state = State(Path(root).resolve(), Path(db).resolve())
     app = FastAPI(title="pygraph", version=__version__)
     app.state.pygraph = state
+    # the project structure of a big code base is several MB of JSON
+    app.add_middleware(GZipMiddleware, minimum_size=2048)
 
     def store_or_404() -> TraceStore:
         s = state.store
