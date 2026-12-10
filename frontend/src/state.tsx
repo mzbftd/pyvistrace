@@ -78,6 +78,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [reloadKey]);
 
+  // notice runs recorded while the page is open (pygraph run in another terminal)
+  useEffect(() => {
+    const key = (r: Run[]) => r.map((x) => `${x.id}:${x.status}:${x.n_calls}`).join(",");
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      api
+        .runs()
+        .then((r) => {
+          setRuns((prev) => (key(prev) === key(r) ? prev : r));
+          // nothing was shown yet: show the first recording right away
+          setRunId((cur) => cur ?? r[0]?.id ?? null);
+        })
+        .catch(() => {});
+    }, 4000);
+    return () => clearInterval(timer);
+  }, []);
+
   useEffect(() => {
     setOverview(null);
     if (runId === null) return;

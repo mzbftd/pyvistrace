@@ -11,6 +11,8 @@ function TopBar() {
   const { project, focus, setFocus, runs, runId, setRunId, reload, select } = useApp();
   const crumbs = project && focus ? ancestry(project, focus) : [];
   const run = runs.find((r) => r.id === runId);
+  const newest = runs[0];
+  const newer = newest && runId !== null && newest.id > runId && newest.status !== "running" ? newest : null;
   return (
     <header className="topbar">
       <span className="logo">pygraph</span>
@@ -62,6 +64,18 @@ function TopBar() {
           </>
         ) : (
           <span className="muted">no recording</span>
+        )}
+        {newer && (
+          <button
+            className="primary new-run"
+            onClick={() => {
+              setRunId(newer.id);
+              reload(); // the code may have changed too
+            }}
+            title={newer.argv.join(" ")}
+          >
+            New run {newer.id}: show
+          </button>
         )}
         <button onClick={reload} title="reload project and runs">⟳</button>
       </div>
