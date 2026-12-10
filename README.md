@@ -77,6 +77,8 @@ Weitere Punkte:
 - Werte werden zum Zeitpunkt des Ereignisses kopiert, spätere Änderungen beeinflussen die Aufzeichnung nicht. Schnappschüsse rufen keine Properties auf. `__repr__` eigener Klassen wird aufgerufen, Fehler darin werden abgefangen.
 - Mutationen werden bei Listen, Dicts, Objektattributen, NumPy-Arrays (Prüfsumme) und Tensoren (`_version`) erkannt.
 - Comprehensions und Generator-Ausdrücke erscheinen nicht als eigene Aufrufe; ihre Wirkung sieht man in der umgebenden Funktion.
+- Threads werden aufgezeichnet; jeder Thread beginnt im Aufrufbaum als eigene Wurzel. Generatoren und Coroutinen erscheinen als mehrere Abschnitte (erster Aufruf, dann "resumed" bis zum nächsten `yield`/`await`).
+- Unterprozesse (`multiprocessing`, ein PyTorch-`DataLoader` mit `num_workers > 0`, `subprocess`) werden nicht aufgezeichnet; das Programm läuft trotzdem normal. Für die Analyse ist `num_workers=0` hilfreich.
 - Ab Python 3.12 nutzt der Tracer `sys.monitoring` (PEP 669), davor `sys.settrace`.
 
 ## Entwicklung

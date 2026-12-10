@@ -44,49 +44,54 @@ class _Resolver:
                                  if project.nodes[c].kind in ("class", "function")}
             elif n.kind == "class":
                 self.members[nid] = {project.nodes[c].name: c for c in n.children}
+        # (line, name) -> node id per module, built once (was a scan of all nodes
+        # per class and per module: quadratic on big projects)
+        defs: dict[str, dict[tuple[int, str], str]] = {}
+        for nid, n in project.nodes.items():
+            if n.kind in ("function", "class"):
+                defs.setdefault(nid.split(":", 1)[0], {})[(n.lineno, n.name)] = nid
         self.imports: dict[str, dict[str, str]] = {}
+        # module id -> [(scope node id, body)] in which calls are looked up
+        self.scopes: dict[str, list[tuple[str, list[ast.stmt], str | None]]] = {}
         for mod_id, tree in project.trees.items():
-            self.imports[mod_id] = self._collect_imports(mod_id, tree)
-        for mod_id, tree in project.trees.items():
-            for node in ast.walk(tree):
-                if isinstance(node, ast.ClassDef):
-                    cls_id = self._class_at(mod_id, node)
-                    if cls_id:
-                        self.bases[cls_id] = [b for b in (_dotted(x) for x in node.bases) if b]
+            index = defs.get(mod_id, {})
+            imports: dict[str, str] = {}
+            scopes: list[tuple[str, list[ast.stmt], str | None]] = [(mod_id, tree.body, None)]
+            for node in ast.walk(tree):  # one pass per module
+                if isinstance(node, (ast.Import, ast.ImportFrom)):
+                    self._add_import(mod_id, node, imports)
+                elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    nid = index.get((node.lineno, node.name))
+                    if nid:
+                        scopes.append((nid, node.body, nid))
+                        if isinstance(node, ast.ClassDef):
+                            self.bases[nid] = [b for b in (_dotted(x) for x in node.bases) if b]
+            self.imports[mod_id] = imports
+            self.scopes[mod_id] = scopes
 
-    def _class_at(self, mod_id: str, node: ast.ClassDef) -> str | None:
-        for nid, n in self.p.nodes.items():
-            if n.kind == "class" and n.lineno == node.lineno and nid.startswith(mod_id + ":"):
-                return nid
-        return None
-
-    def _collect_imports(self, mod_id: str, tree: ast.Module) -> dict[str, str]:
-        """alias -> fully qualified dotted import target."""
-        mod_node = self.p.nodes[mod_id]
-        pkg_parts = (mod_node.module or "").split(".")
-        if mod_node.file and not mod_node.file.endswith("__init__.py"):
-            pkg_parts = pkg_parts[:-1]
-        out: dict[str, str] = {}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for a in node.names:
-                    if a.asname:
-                        out[a.asname] = a.name
-                    else:
-                        out[a.name.split(".")[0]] = a.name.split(".")[0]
-            elif isinstance(node, ast.ImportFrom):
-                if node.level:
-                    base_parts = pkg_parts[: len(pkg_parts) - (node.level - 1)] if node.level > 1 else pkg_parts
-                    base = ".".join(p for p in base_parts if p)
-                    target = f"{base}.{node.module}" if node.module and base else (node.module or base)
+    def _add_import(self, mod_id: str, node: ast.Import | ast.ImportFrom, out: dict[str, str]) -> None:
+        """Record alias -> fully qualified dotted import target."""
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if a.asname:
+                    out[a.asname] = a.name
                 else:
-                    target = node.module or ""
-                for a in node.names:
-                    if a.name == "*":
-                        continue
-                    out[a.asname or a.name] = f"{target}.{a.name}" if target else a.name
-        return out
-
+                    head = a.name.split(".")[0]
+                    out[head] = head
+            return
+        if node.level:
+            mod_node = self.p.nodes[mod_id]
+            pkg_parts = (mod_node.module or "").split(".")
+            if mod_node.file and not mod_node.file.endswith("__init__.py"):
+                pkg_parts = pkg_parts[:-1]
+            base_parts = pkg_parts[: len(pkg_parts) - (node.level - 1)] if node.level > 1 else pkg_parts
+            base = ".".join(p for p in base_parts if p)
+            target = f"{base}.{node.module}" if node.module and base else (node.module or base)
+        else:
+            target = node.module or ""
+        for a in node.names:
+            if a.name != "*":
+                out[a.asname or a.name] = f"{target}.{a.name}" if target else a.name
     def resolve_dotted(self, dotted: str) -> str | None:
         """Resolve ``pkg.mod.Class.method`` style names to a node id."""
         parts = dotted.split(".")
@@ -195,15 +200,7 @@ def build_call_edges(project: "Project") -> list[dict]:
         elif line not in e["lines"]:
             e["lines"].append(line)
 
-    for mod_id, tree in project.trees.items():
-        scopes: list[tuple[str, list[ast.stmt], str | None]] = [(mod_id, tree.body, None)]
-        index = {(n.lineno, n.name): nid for nid, n in project.nodes.items()
-                 if nid.startswith(mod_id + ":") and n.kind in ("function", "class")}
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                nid = index.get((node.lineno, node.name))
-                if nid:
-                    scopes.append((nid, node.body, nid))
+    for mod_id, scopes in r.scopes.items():
         for scope_id, body, scope_node in scopes:
             scope = project.nodes[scope_id]
             enclosing_class = None
