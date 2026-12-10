@@ -51,19 +51,19 @@ class _Resolver:
             if n.kind in ("function", "class"):
                 defs.setdefault(nid.split(":", 1)[0], {})[(n.lineno, n.name)] = nid
         self.imports: dict[str, dict[str, str]] = {}
-        # module id -> [(scope node id, body)] in which calls are looked up
-        self.scopes: dict[str, list[tuple[str, list[ast.stmt], str | None]]] = {}
+        # module id -> [(scope node id, body, scope id for name lookup, def node)]
+        self.scopes: dict[str, list[tuple[str, list[ast.stmt], str | None, ast.AST | None]]] = {}
         for mod_id, tree in project.trees.items():
             index = defs.get(mod_id, {})
             imports: dict[str, str] = {}
-            scopes: list[tuple[str, list[ast.stmt], str | None]] = [(mod_id, tree.body, None)]
+            scopes: list[tuple[str, list[ast.stmt], str | None, ast.AST | None]] = [(mod_id, tree.body, None, None)]
             for node in ast.walk(tree):  # one pass per module
                 if isinstance(node, (ast.Import, ast.ImportFrom)):
                     self._add_import(mod_id, node, imports)
                 elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                     nid = index.get((node.lineno, node.name))
                     if nid:
-                        scopes.append((nid, node.body, nid))
+                        scopes.append((nid, node.body, nid, node))
                         if isinstance(node, ast.ClassDef):
                             self.bases[nid] = [b for b in (_dotted(x) for x in node.bases) if b]
             self.imports[mod_id] = imports
@@ -167,6 +167,62 @@ class _Resolver:
         return node_id
 
 
+def _scope_nodes(body: list[ast.stmt]):
+    """All nodes of a scope body, not descending into nested defs and lambdas."""
+    stack: list[ast.AST] = list(body)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        yield node
+        stack.extend(ast.iter_child_nodes(node))
+
+
+def _local_types(r: "_Resolver", mod_id: str, scope_id: str | None, def_node, body) -> dict[str, str]:
+    """name -> class id for locals whose class is evident:
+    ``x = Cls(...)``, ``x = f(...)`` with ``f`` annotated ``-> Cls``,
+    ``x: Cls = ...`` and parameters annotated with a project class."""
+    p = r.p
+
+    def as_class(node_id: str | None) -> str | None:
+        return node_id if node_id and p.nodes.get(node_id) and p.nodes[node_id].kind == "class" else None
+
+    def from_annotation(ann, in_mod: str, in_scope: str | None) -> str | None:
+        if isinstance(ann, ast.Constant) and isinstance(ann.value, str):
+            text = ann.value
+        else:
+            text = _dotted(ann) if ann is not None else None
+        return as_class(r.resolve_name(in_mod, text, in_scope)) if text else None
+
+    types: dict[str, str] = {}
+    if isinstance(def_node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        a = def_node.args
+        for arg in [*a.posonlyargs, *a.args, *a.kwonlyargs]:
+            cls = from_annotation(arg.annotation, mod_id, scope_id)
+            if cls:
+                types[arg.arg] = cls
+    for node in _scope_nodes(body):
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            cls = from_annotation(node.annotation, mod_id, scope_id)
+            if cls:
+                types[node.target.id] = cls
+        elif (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+              and isinstance(node.value, ast.Call)):
+            dotted = _dotted(node.value.func)
+            callee = r.resolve_name(mod_id, dotted, scope_id) if dotted else None
+            if not callee:
+                continue
+            cls = as_class(callee)
+            if cls is None and p.nodes[callee].kind == "function":
+                sig = p.nodes[callee].signature or ""
+                ret = sig.rsplit("->", 1)[1].strip() if "->" in sig else ""
+                if ret.replace(".", "").replace("_", "").isalnum():
+                    cls = as_class(r.resolve_name(callee.split(":", 1)[0], ret, None))
+            if cls:
+                types[node.targets[0].id] = cls
+    return types
+
+
 def _calls_in_scope(body: list[ast.stmt]):
     """Yield Call nodes in a body without descending into nested defs."""
     stack: list[ast.AST] = list(body)
@@ -201,11 +257,12 @@ def build_call_edges(project: "Project") -> list[dict]:
             e["lines"].append(line)
 
     for mod_id, scopes in r.scopes.items():
-        for scope_id, body, scope_node in scopes:
+        for scope_id, body, scope_node, def_node in scopes:
             scope = project.nodes[scope_id]
             enclosing_class = None
             if scope.kind == "function" and scope.parent and project.nodes[scope.parent].kind == "class":
                 enclosing_class = scope.parent
+            local_types = _local_types(r, mod_id, scope_node, def_node, body)
             for call in _calls_in_scope(body):
                 dotted = _dotted(call.func)
                 if not dotted:
@@ -214,6 +271,8 @@ def build_call_edges(project: "Project") -> list[dict]:
                 head = dotted.split(".")[0]
                 if enclosing_class and head in ("self", "cls") and "." in dotted:
                     target = r._walk_members(enclosing_class, dotted.split(".")[1:])
+                elif head in local_types and "." in dotted:
+                    target = r._walk_members(local_types[head], dotted.split(".")[1:])
                 elif head == "super" or dotted.startswith("super."):
                     continue
                 else:

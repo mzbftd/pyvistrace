@@ -62,3 +62,40 @@ def test_syntax_error_is_reported(tmp_path):
     p = analyze_project(tmp_path)
     assert "bad" in p.errors
     assert "good" in p.nodes
+
+
+def test_static_edges_through_local_types(tmp_path):
+    from conftest import write_project
+
+    proj = write_project(tmp_path / "t", {
+        "shapes.py": """
+            class Scene:
+                def render(self):
+                    return 1
+
+            def make() -> Scene:
+                return Scene()
+        """,
+        "main.py": """
+            from shapes import Scene, make
+
+            def direct():
+                s = Scene()
+                return s.render()
+
+            def via_factory():
+                s = make()
+                return s.render()
+
+            def via_annotation(scene: Scene):
+                return scene.render()
+
+            def via_ann_assign():
+                s: "Scene" = load()
+                return s.render()
+        """,
+    })
+    p = analyze_project(proj)
+    edges = {(e["source"], e["target"]) for e in p.call_edges}
+    for fn in ("direct", "via_factory", "via_annotation", "via_ann_assign"):
+        assert (f"main:{fn}", "shapes:Scene.render") in edges, fn
