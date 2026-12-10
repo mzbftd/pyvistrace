@@ -246,13 +246,13 @@ export function ArrayView({ data }: { data: ValueData }) {
   const shape: number[] = data.shape ?? [];
   const canSlice = !!data.data?.blob && shape.length >= 2;
   const header = useMemo(() => {
-    const bits = [`shape (${shape.join(", ")})`, data.dtype];
+    const bits = [`shape (${(data.shape ?? []).join(", ")})`, data.dtype];
     if (data.device) bits.push(data.device);
     if (data.requires_grad) bits.push("requires_grad");
     if (data.grad_fn) bits.push(`grad_fn ${data.grad_fn}`);
     if (data.nbytes !== undefined) bits.push(fmtBytes(data.nbytes));
     return bits.filter(Boolean).join(" · ");
-  }, [data, shape]);
+  }, [data]);
   return (
     <div className="array-view">
       <div className="array-head">{header}</div>

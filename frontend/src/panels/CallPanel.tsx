@@ -57,7 +57,7 @@ function CallsOfNode({ nodeId }: { nodeId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [runId, nodeId, q]);
+  }, [runId, nodeId, q, openCall]);
 
   const more = () =>
     runId !== null &&

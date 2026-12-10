@@ -162,7 +162,8 @@ export interface ValueData {
   kind: string;
   type: string;
   repr: string;
-  [key: string]: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  // fields depend on `kind`; typed loosely on purpose
+  [key: string]: any;
 }
 
 export interface ValueUse {
