@@ -119,6 +119,10 @@ def _cmd_serve(ns) -> int:
     if ns.port is None and port != DEFAULT_PORT:
         print(f"[pygraph] port {DEFAULT_PORT} is in use, using {port}", file=sys.stderr)
     ns.port = port
+    if ns.host not in ("127.0.0.1", "localhost", "::1"):
+        print(f"[pygraph] WARNING: listening on {ns.host} without any authentication. Everyone who can reach "
+              f"this port can read the project's source code and every recorded value (which may include "
+              f"secrets). Only do this on a trusted network.", file=sys.stderr)
     app = create_app(root, db)
     url = f"http://{ns.host}:{ns.port}/"
     print(f"[pygraph] serving {root} at {url}  (trace db: {db})", file=sys.stderr)

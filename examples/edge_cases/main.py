@@ -108,6 +108,34 @@ def long_loop(n):
     return acc
 
 
+def classify(items, path):
+    counts = {"small": 0, "big": 0, "other": 0}
+    with open(path, "w", encoding="utf-8") as log:
+        for item in items:
+            match item:
+                case int(n) if n < 10:
+                    counts["small"] += 1
+                case int():
+                    counts["big"] += 1
+                case _:
+                    counts["other"] += 1
+            log.write(f"{item}\n")
+    tries = 0
+    while tries < 3:
+        tries += 1
+        if counts["other"] > 5:
+            break
+    else:
+        counts["retries"] = tries
+    try:
+        ratio = counts["small"] / counts["big"]
+    except ZeroDivisionError:
+        ratio = None
+    finally:
+        counts["done"] = True
+    return counts, ratio
+
+
 def worker(name, results):
     results[name] = fib(10)
 
@@ -150,6 +178,10 @@ def main():
     results["mutated"] = mutate_in_place([1, 2, 3])
     results["closures"] = closures()
     results["loop"] = long_loop(5000)
+    import os
+    import tempfile
+    log_path = os.path.join(tempfile.gettempdir(), "pygraph_edge_cases.log")
+    results["classify"] = classify([1, 50, "x", 3, 2.5], log_path)
 
     shared = {}
     threads = [threading.Thread(target=worker, args=(f"t{i}", shared)) for i in range(2)]
