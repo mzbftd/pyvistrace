@@ -57,8 +57,20 @@ CREATE INDEX IF NOT EXISTS uses_value ON uses(value_id, run_id);
 TRIVIAL_KINDS = {"none", "bool", "int", "float", "complex", "str", "bytes", "leaf", "function", "class", "module"}
 
 
+def ensure_dir(directory: Path) -> None:
+    """Create a pygraph data folder that git ignores: traces can be large and
+    contain any value the program handled (tokens, personal data)."""
+    directory.mkdir(parents=True, exist_ok=True)
+    ignore = directory / ".gitignore"
+    if directory.name == ".pygraph" and not ignore.exists():
+        try:
+            ignore.write_text("# created by pygraph: recordings stay out of version control\n*\n", encoding="utf-8")
+        except OSError:
+            pass
+
+
 def connect(path: str | Path) -> sqlite3.Connection:
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    ensure_dir(Path(path).parent)
     conn = sqlite3.connect(str(path), check_same_thread=False)
     conn.executescript(SCHEMA)
     return conn

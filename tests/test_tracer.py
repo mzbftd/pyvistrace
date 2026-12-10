@@ -176,3 +176,9 @@ def test_run_module_mode(tmp_path, monkeypatch):
     assert summary["status"] == "ok", summary["error"]
     (call,) = TraceStore(db).calls(summary["run_id"], node_id="tool.core:double")
     assert call["args"][0]["value"]["repr"] == "21" and call["ret"]["repr"] == "42"
+
+
+def test_pygraph_folder_is_git_ignored(sample_project):
+    run(str(sample_project / "main.py"), [], root=sample_project, quiet=True)
+    ignore = sample_project / ".pygraph" / ".gitignore"
+    assert ignore.read_text(encoding="utf-8").strip().endswith("*")

@@ -17,7 +17,8 @@ def _cmd_analyze(ns) -> int:
     root = Path(ns.path).resolve()
     project = analyze_project(root)
     out = Path(ns.output) if ns.output else root / ".pygraph" / "structure.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
+    from .store.sqlite import ensure_dir
+    ensure_dir(out.parent)
     out.write_text(json.dumps(project.to_dict(), indent=1), encoding="utf-8")
     counts: dict[str, int] = {}
     for n in project.nodes.values():
