@@ -325,3 +325,7 @@ button.mini { padding: 0 6px; font-size: 10.5px; line-height: 16px; opacity: 0.5
 .help-box dl { display: grid; grid-template-columns: 180px 1fr; gap: 4px 12px; margin: 0 0 10px; }
 .help-box dt { color: #e6e8eb; font-weight: 600; }
 .help-box dd { margin: 0; color: #c3c9d2; }
+
+.call-list-head { display: flex; align-items: center; gap: 10px; }
+.call-search { margin: 2px 0; width: 260px; padding: 1px 6px; font-size: 12px; }
+

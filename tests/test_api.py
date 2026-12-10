@@ -101,3 +101,14 @@ def test_value_uses_follow_data_between_calls(tmp_path):
     # trivial values are not indexed
     (cons,) = c.get("/api/runs/1/calls", params={"node": "main:consume"}).json()["items"]
     assert c.get(f"/api/values/{cons['ret']['id']}/uses", params={"run": 1}).json()["items"] == []
+
+
+def test_search_calls_by_argument_and_result(client):
+    found = client.get("/api/runs/1/calls", params={"node": "pkg.geometry:Circle.__init__", "q": "r=2"}).json()
+    assert found["total"] == 1 and found["items"][0]["args"][1]["value"]["repr"] == "2"
+    by_exc = client.get("/api/runs/1/calls", params={"q": "negative"}).json()
+    assert [c["node_id"] for c in by_exc["items"]] == ["pkg.util:risky"]
+    none = client.get("/api/runs/1/calls", params={"node": "pkg.util:make", "q": "zzz_no_match"}).json()
+    assert none["total"] == 0 and none["items"] == []
+    # LIKE wildcards in the query are taken literally
+    assert client.get("/api/runs/1/calls", params={"q": "%"}).json()["total"] == 0

@@ -326,8 +326,20 @@ class TraceStore:
         return {r["line"]: r["hits"] for r in rows}
 
     # calls ------------------------------------------------------------------
+    @staticmethod
+    def _search_clause(search: str) -> tuple[str, list]:
+        """Calls whose arguments ("name=repr"), return value or exception
+        contain the text."""
+        pat = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        sql = (" AND (EXISTS (SELECT 1 FROM \"values\" v WHERE v.id IN (calls.ret, calls.exc)"
+               " AND v.repr LIKE ? ESCAPE '\\')"
+               " OR EXISTS (SELECT 1 FROM json_each(calls.args) j"
+               " JOIN \"values\" v ON v.id = json_extract(j.value, '$[1]')"
+               " WHERE json_extract(j.value, '$[0]') || '=' || v.repr LIKE ? ESCAPE '\\'))")
+        return sql, [pat, pat]
+
     def calls(self, run_id: int, node_id: str | None = None, parent_id: int | None = None,
-              root_only: bool = False, limit: int = 200, offset: int = 0) -> list[dict]:
+              root_only: bool = False, limit: int = 200, offset: int = 0, search: str | None = None) -> list[dict]:
         sql = "SELECT * FROM calls WHERE run_id=?"
         args: list = [run_id]
         if node_id is not None:
@@ -338,16 +350,25 @@ class TraceStore:
             args.append(parent_id)
         elif root_only:
             sql += " AND parent_id IS NULL"
+        if search:
+            clause, extra = self._search_clause(search)
+            sql += clause
+            args += extra
         sql += " ORDER BY seq_start LIMIT ? OFFSET ?"
         args += [limit, offset]
         rows = self._all(sql, args)
         return self._decorate(rows)
 
-    def count_calls(self, run_id: int, node_id: str | None = None) -> int:
-        if node_id is None:
-            r = self._one("SELECT COUNT(*) AS n FROM calls WHERE run_id=?", (run_id,))
-        else:
-            r = self._one("SELECT COUNT(*) AS n FROM calls WHERE run_id=? AND node_id=?", (run_id, node_id))
+    def count_calls(self, run_id: int, node_id: str | None = None, search: str | None = None) -> int:
+        sql, args = "SELECT COUNT(*) AS n FROM calls WHERE run_id=?", [run_id]
+        if node_id is not None:
+            sql += " AND node_id=?"
+            args.append(node_id)
+        if search:
+            clause, extra = self._search_clause(search)
+            sql += clause
+            args += extra
+        r = self._one(sql, args)
         return r["n"] if r else 0
 
     def call_rows(self, run_id: int) -> list[tuple[int, int | None, str, int, str]]:

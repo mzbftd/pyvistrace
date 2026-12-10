@@ -31,27 +31,50 @@ function CallsOfNode({ nodeId }: { nodeId: string }) {
   const [items, setItems] = useState<Call[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [q, setQ] = useState(""); // debounced
 
   useEffect(() => {
+    const t = setTimeout(() => setQ(query.trim()), 250);
+    return () => clearTimeout(t);
+  }, [query]);
+  useEffect(() => setQuery(""), [nodeId]);
+
+  useEffect(() => {
+    let cancelled = false;
     setItems([]);
     setTotal(null);
     if (runId === null) return;
-    api.calls(runId, { node: nodeId, limit: PAGE }).then((r) => {
+    api.calls(runId, { node: nodeId, limit: PAGE, q: q || undefined }).then((r) => {
+      if (cancelled) return;
       setItems(r.items);
       setTotal(r.total);
-    }).catch((e) => setErr(String(e.message ?? e)));
-  }, [runId, nodeId]);
+    }).catch((e) => !cancelled && setErr(String(e.message ?? e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [runId, nodeId, q]);
 
   const more = () =>
     runId !== null &&
-    api.calls(runId, { node: nodeId, limit: PAGE, offset: items.length }).then((r) => setItems((x) => [...x, ...r.items]));
+    api.calls(runId, { node: nodeId, limit: PAGE, offset: items.length, q: q || undefined }).then((r) => setItems((x) => [...x, ...r.items]));
 
   if (runId === null) return <div className="muted pad">No recording yet. Run <code>pygraph run your_script.py</code> first.</div>;
   if (err) return <div className="error pad">{err}</div>;
-  if (total === 0) return <div className="muted pad">This function was not called in this run.</div>;
+  if (total === 0 && !q) return <div className="muted pad">This function was not called in this run.</div>;
   return (
     <div className="call-list">
-      <div className="call-list-head muted">{total?.toLocaleString()} recorded calls</div>
+      <div className="call-list-head">
+        <span className="muted">
+          {total?.toLocaleString()} {q ? "matching" : "recorded"} calls
+        </span>
+        <input
+          className="search call-search"
+          placeholder="find calls: a value, or name=value"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
       {items.map((c) => (
         <div key={c.id} className={`call-row${activeCall === c.id ? " active" : ""}${c.exc ? " raised" : ""}`} onClick={() => openCall(c.id, nodeId)}>
           <span className="call-id">#{c.id}</span>

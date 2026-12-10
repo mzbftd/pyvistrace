@@ -223,7 +223,7 @@ export const api = {
   node: (id: string, run?: number | null) => get<NodeDetail>(`/api/node${q({ id, run })}`),
   runs: () => get<Run[]>("/api/runs"),
   overview: (run: number) => get<Overview>(`/api/runs/${run}/overview`),
-  calls: (run: number, opts: { node?: string; parent?: number; root?: boolean; limit?: number; offset?: number }) =>
+  calls: (run: number, opts: { node?: string; parent?: number; root?: boolean; limit?: number; offset?: number; q?: string }) =>
     get<{ items: Call[]; total: number | null }>(`/api/runs/${run}/calls${q(opts)}`),
   edgeCalls: (run: number, source: string, target: string) =>
     get<Call[]>(`/api/runs/${run}/edge${q({ source, target })}`),

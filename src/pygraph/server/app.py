@@ -112,10 +112,11 @@ def create_app(root: str | Path, db: str | Path) -> FastAPI:
 
     @app.get("/api/runs/{run_id}/calls")
     def calls(run_id: int, node: str | None = None, parent: int | None = None, root: bool = False,
-              limit: int = Query(200, le=5000), offset: int = 0):
+              limit: int = Query(200, le=5000), offset: int = 0, q: str | None = None):
         s = store_or_404()
-        items = s.calls(run_id, node_id=node, parent_id=parent, root_only=root, limit=limit, offset=offset)
-        total = s.count_calls(run_id, node) if parent is None and not root else None
+        items = s.calls(run_id, node_id=node, parent_id=parent, root_only=root, limit=limit, offset=offset,
+                        search=q or None)
+        total = s.count_calls(run_id, node, q or None) if parent is None and not root else None
         return {"items": items, "total": total}
 
     @app.get("/api/runs/{run_id}/edge")
