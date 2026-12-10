@@ -69,7 +69,7 @@ export function ValueById({ id }: { id: number }) {
   );
 }
 
-const ROLE_LABEL: Record<string, string> = { arg: "argument", ret: "returned by", exc: "raised by", local: "local in" };
+const ROLE_LABEL: Record<string, string> = { arg: "passed into", ret: "returned by", exc: "raised by", local: "variable in" };
 
 /** Where the same value (same content) shows up in the run: follows data between calls. */
 function ValueUses({ id }: { id: number }) {
@@ -78,7 +78,10 @@ function ValueUses({ id }: { id: number }) {
   if (!data || !project || data.items.length < 2) return null; // only interesting if it travels
   return (
     <div className="value-uses">
-      <div className="muted">This value also appears in ({data.items.length}{data.truncated ? "+" : ""}), in order:</div>
+      <div className="muted">
+        Where this value goes: every place the same value appears, in time order ({data.items.length}
+        {data.truncated ? "+" : ""}). Click to open.
+      </div>
       {data.items.map((u, i) => (
         <div
           key={i}
@@ -91,7 +94,7 @@ function ValueUses({ id }: { id: number }) {
         >
           <span className={`use-role role-${u.role}`}>{ROLE_LABEL[u.role]}</span>
           <span className="call-fn">{callLabel(project, u)}</span>
-          {u.name && <span className="vname">{u.role === "arg" ? `(${u.name}=…)` : u.name}</span>}
+          {u.name && <span className="vname">{u.role === "arg" ? `as ${u.name}` : u.name}</span>}
           {u.step !== null && <span className="muted">step {u.step + 1}</span>}
           <span className="muted">#{u.call_id}</span>
         </div>
