@@ -30,6 +30,7 @@ function HelpButton() {
               <dt>Drag boxes</dt><dd>arrange the view yourself; "Auto layout" restores it</dd>
               <dt>Click a recorded call (bottom)</dt><dd>step through it line by line with ← / → or the slider</dd>
               <dt>Click a source line</dt><dd>jump to its next execution</dd>
+              <dt>Search above the calls</dt><dd>find calls by value: <code>7</code>, <code>n=7</code>, <code>ValueError</code></dd>
               <dt>Expand a value</dt><dd>arrays and tensors as images, objects as trees; below it, where the same value appears elsewhere</dd>
               <dt>history (on a local)</dt><dd>every value the variable had during the call</dd>
               <dt>Modules</dt><dd>"Code flow" steps through the module's top-level code</dd>

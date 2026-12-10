@@ -58,8 +58,9 @@ Die Wurzel des Projekts ist der nächste übergeordnete Ordner mit `pyproject.to
 
 Bedienung:
 - Einen Aufruf unten anklicken, dann mit ← / → (oder dem Schieberegler) Anweisung für Anweisung durchgehen. Ein Klick auf eine Quelltextzeile springt zu ihrer nächsten Ausführung.
+- Das Suchfeld über der Aufrufliste findet Aufrufe nach Wert: `7`, `n=7`, `ValueError`, `float64[96`.
 - Eine Kante im Architekturgraphen anklicken: Für jeden Aufruf entlang dieser Kante werden Argumente und Rückgabewert angezeigt.
-- Werte aufklappen: Listen, Dicts, Objekte und Dataclasses als Baum; Arrays und Tensoren als Bild.
+- Werte aufklappen: Listen, Dicts, Objekte und Dataclasses als Baum; Arrays und Tensoren als Bild. Darunter steht, wo derselbe Wert sonst noch vorkommt: welcher Aufruf ihn zurückgegeben hat und an welche er weitergereicht wurde.
 - "history" an einer lokalen Variablen: alle Werte, die sie während des Aufrufs hatte, mit Zeile; Zahlen auch als Kurve. Ein Klick springt zu dem Schritt.
 - Kästen lassen sich verschieben; die Anordnung merkt sich der Browser pro Ansicht. "Auto layout" stellt die automatische Anordnung wieder her.
 - Wird bei offener Seite ein neuer Lauf aufgezeichnet, erscheint oben "New run N: show".
