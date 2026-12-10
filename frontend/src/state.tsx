@@ -25,6 +25,9 @@ interface AppState {
   setActiveCall: (id: number | null) => void;
   stepIdx: number;
   setStepIdx: (i: number) => void;
+  /** For modules: show the module's own code as a flow instead of its contents. */
+  codeView: boolean;
+  setCodeView: (v: boolean) => void;
   /** Opens a call: focuses its function, selects it and activates its steps. */
   openCall: (callId: number, nodeId: string) => void;
   reload: () => void;
@@ -55,6 +58,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [selection, select] = useState<Selection>(initial.call ? { type: "call", id: initial.call } : null);
   const [activeCall, setActiveCall] = useState<number | null>(initial.call ?? null);
   const [stepIdx, setStepIdx] = useState(0);
+  const [codeView, setCodeView] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -104,10 +108,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setFocusRaw(id);
     setActiveCall(null);
     setStepIdx(0);
+    setCodeView(false);
   }, []);
 
   const openCall = useCallback((callId: number, nodeId: string) => {
     setFocusRaw(nodeId);
+    setCodeView(true); // a module call means its module-level code
+
     setActiveCall(callId);
     setStepIdx(0);
     select({ type: "call", id: callId });
@@ -116,10 +123,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppState>(
     () => ({
       project, error, runs, runId, setRunId, overview, focus, setFocus, selection, select,
-      activeCall, setActiveCall, stepIdx, setStepIdx, openCall,
+      activeCall, setActiveCall, stepIdx, setStepIdx, openCall, codeView, setCodeView,
       reload: () => setReloadKey((k) => k + 1),
     }),
-    [project, error, runs, runId, overview, focus, setFocus, selection, activeCall, stepIdx, openCall],
+    [project, error, runs, runId, overview, focus, setFocus, selection, activeCall, stepIdx, openCall, codeView],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -62,6 +62,19 @@ export function resolveNode(project: Project, id: string): string | null {
   return project.nodes[mod] ? mod : null;
 }
 
+/**
+ * Whether the canvas shows a node's own code as a control-flow graph:
+ * always for functions; for modules when asked to, or when the module has no
+ * functions or classes to show (a plain script).
+ */
+export function showsCode(project: Project, id: string, codeView: boolean): boolean {
+  const n = project.nodes[id];
+  if (!n) return false;
+  if (isFlowKind(n.kind)) return true;
+  if (n.kind !== "module") return false;
+  return codeView || !n.children.some((c) => project.nodes[c]?.kind !== "lambda");
+}
+
 /** The function-like node a call belongs to (for opening its flow view). */
 export function isFlowKind(kind: string | undefined) {
   return kind === "function" || kind === "lambda";

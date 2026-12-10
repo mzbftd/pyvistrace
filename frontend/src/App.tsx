@@ -5,7 +5,7 @@ import { FunctionView } from "./graph/FunctionView";
 import { Sidebar } from "./panels/Sidebar";
 import { Inspector } from "./panels/Inspector";
 import { CallPanel } from "./panels/CallPanel";
-import { KIND_ICON, ancestry, displayName, isFlowKind } from "./format";
+import { KIND_ICON, ancestry, displayName, showsCode } from "./format";
 
 function TopBar() {
   const { project, focus, setFocus, runs, runId, setRunId, reload, select } = useApp();
@@ -91,8 +91,25 @@ function Splitter({ onDrag, vertical }: { onDrag: (delta: number) => void; verti
   );
 }
 
+/** Structure / code-flow switch for modules that have both. */
+function ModuleViewToggle() {
+  const { project, focus, codeView, setCodeView } = useApp();
+  const n = project && focus ? project.nodes[focus] : null;
+  if (!n || n.kind !== "module" || !n.children.some((c) => project!.nodes[c]?.kind !== "lambda")) return null;
+  return (
+    <div className="view-toggle">
+      <button className={!codeView ? "on" : ""} onClick={() => setCodeView(false)} title="functions and classes of this module">
+        Structure
+      </button>
+      <button className={codeView ? "on" : ""} onClick={() => setCodeView(true)} title="the module's top-level code, step by step">
+        Code flow
+      </button>
+    </div>
+  );
+}
+
 function Main() {
-  const { project, error, focus } = useApp();
+  const { project, error, focus, codeView } = useApp();
   const [sideW, setSideW] = useState(260);
   const [inspW, setInspW] = useState(420);
   const [bottomH, setBottomH] = useState(220);
@@ -103,7 +120,6 @@ function Main() {
       </div>
     );
   if (!project || !focus) return <div className="center-msg">Loading project…</div>;
-  const node = project.nodes[focus];
   return (
     <div className="app">
       <TopBar />
@@ -113,7 +129,10 @@ function Main() {
         </aside>
         <Splitter onDrag={(d) => setSideW((w) => Math.min(600, Math.max(160, w + d)))} />
         <main className="center">
-          <div className="canvas">{isFlowKind(node?.kind) ? <FunctionView key={focus} /> : <ArchitectureView />}</div>
+          <div className="canvas">
+            {showsCode(project, focus, codeView) ? <FunctionView key={focus} /> : <ArchitectureView />}
+            <ModuleViewToggle />
+          </div>
           <Splitter vertical onDrag={(d) => setBottomH((h) => Math.min(600, Math.max(80, h - d)))} />
           <div className="bottom" style={{ height: bottomH }}>
             <CallPanel />

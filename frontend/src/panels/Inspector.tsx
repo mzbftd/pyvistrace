@@ -138,6 +138,11 @@ function CallInspector({ id }: { id: number }) {
             the previous segment.
           </div>
         </>
+      ) : call.qualname === "<module>" ? (
+        <>
+          <h4>In</h4>
+          <div className="muted">Module-level code, run when the module is executed or first imported.</div>
+        </>
       ) : (
         <>
           <h4>In: arguments</h4>

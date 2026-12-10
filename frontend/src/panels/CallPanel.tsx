@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Call } from "../api";
 import { useApp } from "../state";
-import { callLabel, callTag, fmtDuration, isFlowKind, resolveNode } from "../format";
+import { callLabel, callTag, fmtDuration, resolveNode, showsCode } from "../format";
 import { ValueChip } from "../values/ValueView";
 
 const PAGE = 200;
@@ -120,12 +120,12 @@ function CallTree() {
 }
 
 export function CallPanel() {
-  const { project, focus } = useApp();
+  const { project, focus, codeView } = useApp();
   const node = project && focus ? project.nodes[focus] : null;
   const [tab, setTab] = useState<"calls" | "tree">("calls");
   // opening a function shows its calls again, not the tree left open before
   useEffect(() => setTab("calls"), [focus]);
-  const flow = node && isFlowKind(node.kind);
+  const flow = !!(project && focus && showsCode(project, focus, codeView));
   const active = flow ? tab : "tree";
   return (
     <div className="call-panel">

@@ -286,3 +286,9 @@ details > summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .badge.tag-closed, .badge.tag-unfinished { background: #2b2f38; color: #9aa4b2; }
 .call-row .badge { margin: 0 2px 0 0; flex-shrink: 0; }
 
+
+.view-toggle { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; gap: 0; box-shadow: 0 1px 3px rgba(0,0,0,0.5); }
+.view-toggle button { border-radius: 0; }
+.view-toggle button:first-child { border-radius: 5px 0 0 5px; }
+.view-toggle button:last-child { border-radius: 0 5px 5px 0; }
+

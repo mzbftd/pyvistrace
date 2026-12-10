@@ -406,8 +406,17 @@ export function FunctionView() {
     <div className="function-view">
       <div className="fv-toolbar">
         <span className="fv-title">
-          <b>{detail.qualname ?? detail.name}</b>
-          <span className="muted">{detail.signature}</span>
+          {detail.kind === "module" ? (
+            <>
+              <b>{detail.file?.split("/").pop()}</b>
+              <span className="muted">module-level code</span>
+            </>
+          ) : (
+            <>
+              <b>{detail.qualname ?? detail.name}</b>
+              <span className="muted">{detail.signature}</span>
+            </>
+          )}
         </span>
         {steps ? (
           <StepBar steps={steps} stepIdx={stepIdx} setStepIdx={setStepIdx} />
