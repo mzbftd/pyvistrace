@@ -27,6 +27,8 @@ from ..values import Serializer, fingerprint
 _PYGRAPH_DIR = norm_path(Path(__file__).resolve().parents[1])
 
 _MISSING = object()
+# module-level names that are definitions, not data
+_MODULE_NOISE = (types.ModuleType, types.FunctionType, type)
 
 CO_VARARGS = 0x04
 CO_VARKEYWORDS = 0x08
@@ -82,6 +84,7 @@ class Recorder:
         # different modules. The code object is kept so its id stays unique.
         self._codes: dict[int, tuple[types.CodeType, CodeInfo | None]] = {}
         self._tls = threading.local()
+        self._prim_ids: dict[tuple, int] = {}  # small immutable value -> value id
         self._stacks: list[tuple[threading.Thread, list]] = []  # every thread's call stack
         self._seq = itertools.count(1)
         self._t0 = time.perf_counter()
@@ -163,61 +166,75 @@ class Recorder:
         return getattr(self._tls, "busy", False)
 
     def _snap(self, value) -> int:
+        # Immutable small values (n=3, flags, short strings) repeat endlessly in
+        # call-heavy code: remember their value id instead of serialising and
+        # hashing them again.
+        t = type(value)
+        key = None
+        if value is None or t is bool or (t is int and -2**62 < value < 2**62):
+            key = (t, value)
+        elif t is float:
+            key = (t, repr(value))  # repr keeps -0.0 and nan apart from 0.0
+        elif t is str and len(value) <= 100:
+            key = (t, value)
+        if key is not None:
+            vid = self._prim_ids.get(key)
+            if vid is not None:
+                return vid
         self._tls.busy = True
         try:
-            return self.writer.add_snapshot(self.ser.snapshot(value))
+            vid = self.writer.add_snapshot(self.ser.snapshot(value))
         finally:
             self._tls.busy = False
-
-    @staticmethod
-    def _skip_local(name: str, value, is_module: bool) -> bool:
-        if name.startswith("__") and name.endswith("__"):
-            return True
-        if is_module and isinstance(value, (types.ModuleType, types.FunctionType, type)):
-            return True
-        return False
+        if key is not None and len(self._prim_ids) < 100_000:
+            self._prim_ids[key] = vid
+        return vid
 
     def _fps(self, frame, info: CodeInfo) -> dict:
         out = {}
-        self._tls.busy = True
+        is_module = info.is_module
+        tls = self._tls
+        tls.busy = True
         try:
             for name, value in list(frame.f_locals.items()):
-                if not self._skip_local(name, value, info.is_module):
-                    out[name] = fingerprint(value)
+                if (name[:2] == "__" and name[-2:] == "__") or (is_module and isinstance(value, _MODULE_NOISE)):
+                    continue
+                out[name] = fingerprint(value)
         finally:
-            self._tls.busy = False
+            tls.busy = False
         return out
 
     def _diff(self, act: _Active, frame, snapshot: bool) -> list:
-        """Locals that changed since the last check, as [[name, value_id]]."""
-        info = act.info
-        changes = []
-        self._tls.busy = True
+        """Locals that changed since the last check, as [[name, value_id]].
+
+        Runs after every recorded line, so the loop is kept tight.
+        """
+        is_module = act.info.is_module
+        fps = act.fps
+        changed = []
+        tls = self._tls
+        tls.busy = True
         try:
             items = list(frame.f_locals.items())
-        finally:
-            self._tls.busy = False
-        fps = act.fps
-        current = set()
-        for name, value in items:
-            if self._skip_local(name, value, info.is_module):
-                continue
-            current.add(name)
-            self._tls.busy = True
-            try:
+            current = set()
+            for name, value in items:
+                if (name[:2] == "__" and name[-2:] == "__") or (is_module and isinstance(value, _MODULE_NOISE)):
+                    continue
+                current.add(name)
                 fp = fingerprint(value)
-            finally:
-                self._tls.busy = False
-            if fps.get(name, _MISSING) != fp:
-                fps[name] = fp
-                if snapshot:
-                    changes.append([name, self._snap(value)])
-        for name in [n for n in fps if n not in current]:  # del x
+                if fps.get(name, _MISSING) != fp:
+                    fps[name] = fp
+                    changed.append((name, value))
+            removed = [n for n in fps if n not in current] if len(fps) > len(current) else []
+        finally:
+            tls.busy = False
+        for name in removed:  # del x
             del fps[name]
-            if snapshot:
-                changes.append([name, None])
+        if not snapshot:
+            return []
+        changes = [[name, self._snap(value)] for name, value in changed]
+        changes += [[name, None] for name in removed]
         return changes
-
     # -- events -------------------------------------------------------------------
     def on_start(self, code, frame, kind: str = "call") -> bool:
         """Returns False when this code object is never traced (caller may disable)."""
