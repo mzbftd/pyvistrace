@@ -45,8 +45,8 @@ dev = [
 ]
 
 [project.urls]
-Repository = "https://github.com/mzbftd/pygraph"
-Issues = "https://github.com/mzbftd/pygraph/issues"
+Repository = "https://github.com/mzbftd/pyvistrace"
+Issues = "https://github.com/mzbftd/pyvistrace/issues"
 
 [project.scripts]
 pyvistrace = "pyvistrace.cli:main"

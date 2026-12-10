@@ -10,7 +10,7 @@ Läuft auf Windows, macOS und Linux mit Python 3.10 bis 3.14.
 
 ```bash
 pip install pyvistrace                                   # sobald auf PyPI veröffentlicht
-pip install git+https://github.com/mzbftd/pygraph.git   # aktueller Stand aus dem Repo
+pip install git+https://github.com/mzbftd/pyvistrace.git   # aktueller Stand aus dem Repo
 ```
 
 Für die Entwicklung im geklonten Repo:
@@ -154,7 +154,7 @@ Das gebaute Frontend unter `src/pyvistrace/web/static` ist eingecheckt, damit `p
 
 Das Paket heißt auf PyPI `pyvistrace` (der Name `pygraph` ist dort vergeben). Veröffentlicht wird über GitHub Actions mit "Trusted Publishing", ohne gespeichertes Passwort:
 
-1. Einmalig auf https://test.pypi.org und https://pypi.org: Menü "Veröffentlichen" (Publishing) → "Add a new pending publisher" → Reiter "GitHub": PyPI Project Name `pyvistrace`, Owner `mzbftd`, Repository name `pygraph`, Workflow name `publish.yml`, Environment name leer lassen.
+1. Einmalig auf https://test.pypi.org und https://pypi.org: Menü "Veröffentlichen" (Publishing) → "Add a new pending publisher" → Reiter "GitHub": PyPI Project Name `pyvistrace`, Owner `mzbftd`, Repository name `pyvistrace`, Workflow name `publish.yml`, Environment name leer lassen.
 2. Probelauf: im Actions-Tab "Publish to PyPI" → "Run workflow" mit Ziel `testpypi`.
 3. Release: `version` in `pyproject.toml` und `src/pyvistrace/__init__.py` erhöhen, committen, auf GitHub ein Release mit Tag `v<version>` (z.B. `v0.1.0`) veröffentlichen. Der Workflow prüft, dass Tag und Version übereinstimmen, baut, prüft mit `twine` und lädt hoch.
 
