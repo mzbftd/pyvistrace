@@ -5,6 +5,7 @@ import { childrenAtStep, localsAt, useAsync, useCall, useSteps } from "../hooks"
 import { KIND_ICON, KIND_LABEL, callLabel, displayName, fmtDuration, isFlowKind, resolveNode } from "../format";
 import { ValueById, ValueChip, ValueRow } from "../values/ValueView";
 import { chainColor, chainLetter } from "../graph/ArchitectureView";
+import { CallSummary } from "./CallPanel";
 
 function NodeLink({ id }: { id: string }) {
   const { project, setFocus, select } = useApp();
@@ -129,11 +130,39 @@ function CallInspector({ id }: { id: number }) {
           Step through this call
         </button>
       )}
-      <h4>In: arguments</h4>
-      {call.args.length === 0 && <div className="muted">none</div>}
-      {call.args.map((a) => <ValueRow key={a.name} name={a.name} v={a.value} />)}
-      <h4>{call.exc ? "Out: raised" : call.yielded ? "Out: yielded" : "Out: returned"}</h4>
-      {call.exc ? <ValueRow name="exception" v={call.exc} defaultOpen /> : <ValueRow name="return" v={call.ret} />}
+      {call.kind === "resume" ? (
+        <>
+          <h4>In: resumed</h4>
+          <div className="muted">
+            A generator or coroutine continuing where it paused, so there are no arguments. Its locals carry over from
+            the previous segment.
+          </div>
+        </>
+      ) : (
+        <>
+          <h4>In: arguments</h4>
+          {call.args.length === 0 && <div className="muted">none</div>}
+          {call.args.map((a) => <ValueRow key={a.name} name={a.name} v={a.value} />)}
+        </>
+      )}
+      <h4>
+        {call.exc?.type === "GeneratorExit"
+          ? "Out: closed"
+          : call.exc
+            ? "Out: raised"
+            : call.yielded
+              ? "Out: yielded"
+              : call.ret
+                ? "Out: returned"
+                : "Out: unfinished"}
+      </h4>
+      {call.exc ? (
+        <ValueRow name="exception" v={call.exc} defaultOpen={call.exc.type !== "GeneratorExit"} />
+      ) : call.ret ? (
+        <ValueRow name={call.yielded ? "yielded" : "return"} v={call.ret} />
+      ) : (
+        <div className="muted">The program ended before this call returned.</div>
+      )}
       {isActive && steps && (
         <>
           <h4>
@@ -159,8 +188,35 @@ function CallInspector({ id }: { id: number }) {
           )}
         </>
       )}
-      {(call.n_children ?? 0) > 0 && <div className="muted">{call.n_children} direct child calls (see call tree below)</div>}
+      {(call.n_children ?? 0) > 0 && <ChildCalls call={call} />}
     </div>
+  );
+}
+
+/** Direct child calls of a call, with in → out, each opens on click. */
+function ChildCalls({ call }: { call: Call }) {
+  const { project, openCall } = useApp();
+  const LIMIT = 50;
+  const { data } = useAsync(() => api.calls(call.run_id, { parent: call.id, limit: LIMIT }), [call.id]);
+  if (!project) return null;
+  return (
+    <>
+      <h4>
+        Calls made by this call <span className="muted">({call.n_children?.toLocaleString()})</span>
+      </h4>
+      {!data && <div className="muted">loading…</div>}
+      {data?.items.map((k) => (
+        <div key={k.id} className="edge-call" onClick={() => openCall(k.id, resolveNode(project, k.node_id) ?? k.node_id)}>
+          <div className="edge-fn">
+            ƒ {callLabel(project, k)} <span className="muted">#{k.id}</span>
+          </div>
+          <div className="edge-in">
+            <CallSummary c={k} />
+          </div>
+        </div>
+      ))}
+      {(call.n_children ?? 0) > LIMIT && <div className="muted">first {LIMIT} shown; the call tree below has all</div>}
+    </>
   );
 }
 

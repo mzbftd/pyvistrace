@@ -282,3 +282,7 @@ details > summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 /* routed CFG edges attach where ELK put them, not at the handles */
 .stmt .react-flow__handle { opacity: 0; pointer-events: none; }
 
+
+.badge.tag-closed, .badge.tag-unfinished { background: #2b2f38; color: #9aa4b2; }
+.call-row .badge { margin: 0 2px 0 0; flex-shrink: 0; }
+

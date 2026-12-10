@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { api, type Call } from "../api";
 import { useApp } from "../state";
-import { callLabel, fmtDuration, isFlowKind, resolveNode } from "../format";
+import { callLabel, callTag, fmtDuration, isFlowKind, resolveNode } from "../format";
 import { ValueChip } from "../values/ValueView";
 
 const PAGE = 200;
 
-function CallSummary({ c }: { c: Call }) {
+export function CallSummary({ c }: { c: Call }) {
   const args = c.args.filter((a) => a.name !== "self" && a.name !== "cls");
+  const tag = callTag(c);
   return (
     <>
+      {tag && <span className={`badge tag-${tag}`}>{tag}</span>}
       <span className="call-args">
         ({args.slice(0, 4).map((a, i) => (
           <span key={a.name} className="arg">
@@ -121,6 +123,8 @@ export function CallPanel() {
   const { project, focus } = useApp();
   const node = project && focus ? project.nodes[focus] : null;
   const [tab, setTab] = useState<"calls" | "tree">("calls");
+  // opening a function shows its calls again, not the tree left open before
+  useEffect(() => setTab("calls"), [focus]);
   const flow = node && isFlowKind(node.kind);
   const active = flow ? tab : "tree";
   return (

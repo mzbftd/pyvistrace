@@ -75,6 +75,15 @@ export function callLabel(project: Project | null, c: { qualname: string; node_i
   return c.qualname;
 }
 
+/** What kind of segment a recorded call is, beyond a plain call. */
+export function callTag(c: { kind: string; yielded?: number | null; exc?: { type: string } | null; ret?: unknown }): string | null {
+  if (c.exc?.type === "GeneratorExit") return "closed";
+  if (c.kind === "resume") return c.yielded ? "resumed → yield" : "resumed";
+  if (c.yielded) return "yield";
+  if (c.ret === null && !c.exc) return "unfinished"; // program ended inside the call
+  return null;
+}
+
 export function shortType(t: string): string {
   const parts = t.split(".");
   return parts.length > 2 ? parts.slice(-1)[0] : t;
