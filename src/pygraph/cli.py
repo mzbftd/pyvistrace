@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 import threading
 import webbrowser
@@ -183,13 +182,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # no console re-encoding here: `pygraph run` must leave the traced
+    # program's stdout/stderr exactly as plain python would set them up
     ns = build_parser().parse_args(argv)
-    if os.name == "nt":
-        try:
-            sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
-            sys.stderr.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
-        except Exception:
-            pass
     return ns.func(ns)
 
 
