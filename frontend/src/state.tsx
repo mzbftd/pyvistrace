@@ -43,16 +43,17 @@ export function useApp(): AppState {
 
 /**
  * Where to start: the root, but stepping through folders that hold nothing
- * except one other folder (src/ layouts, a single package), so the first view
- * shows something to choose from.
+ * except one other folder (src/ layouts, a single package) or one module
+ * (single-file projects), so the first view shows something to choose from.
  */
 function startFocus(p: Project): string {
   let id = p.root_id;
   for (let guard = 0; guard < 20; guard++) {
     const n = p.nodes[id];
     const kids = n.children.filter((c) => p.nodes[c]?.kind !== "lambda");
-    if (n.kind !== "directory" || kids.length !== 1 || p.nodes[kids[0]].kind !== "directory") break;
-    id = kids[0];
+    if (n.kind !== "directory" || kids.length !== 1) break;
+    id = kids[0]; // a lone sub-folder, or a single-file project's module
+    if (p.nodes[id].kind !== "directory") break;
   }
   return id;
 }

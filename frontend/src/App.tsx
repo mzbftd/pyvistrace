@@ -7,6 +7,41 @@ import { Inspector } from "./panels/Inspector";
 import { CallPanel } from "./panels/CallPanel";
 import { KIND_ICON, ancestry, displayName, showsCode } from "./format";
 
+function HelpButton() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [open]);
+  return (
+    <>
+      <button onClick={() => setOpen(!open)} title="how to use pygraph" className={open ? "on" : ""}>?</button>
+      {open && (
+        <div className="help" onClick={() => setOpen(false)}>
+          <div className="help-box" onClick={(e) => e.stopPropagation()}>
+            <h3>Using pygraph</h3>
+            <dl>
+              <dt>Double-click a box</dt><dd>open it: package → module → class → function</dd>
+              <dt>Click a box</dt><dd>details, callers and callees on the right</dd>
+              <dt>Click an arrow</dt><dd>every call along it, with arguments in and return value out</dd>
+              <dt>Arrow colours</dt><dd>call chains: everything one incoming call caused in this view; hover the legend to highlight</dd>
+              <dt>Drag boxes</dt><dd>arrange the view yourself; "Auto layout" restores it</dd>
+              <dt>Click a recorded call (bottom)</dt><dd>step through it line by line with ← / → or the slider</dd>
+              <dt>Click a source line</dt><dd>jump to its next execution</dd>
+              <dt>Expand a value</dt><dd>arrays and tensors as images, objects as trees; below it, where the same value appears elsewhere</dd>
+              <dt>history (on a local)</dt><dd>every value the variable had during the call</dd>
+              <dt>Modules</dt><dd>"Code flow" steps through the module's top-level code</dd>
+            </dl>
+            <div className="muted">Record again with <code>pygraph run</code>; the page offers new runs by itself. Esc closes this.</div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function TopBar() {
   const { project, focus, setFocus, runs, runId, setRunId, reload, select } = useApp();
   const crumbs = project && focus ? ancestry(project, focus) : [];
@@ -78,6 +113,7 @@ function TopBar() {
           </button>
         )}
         <button onClick={reload} title="reload project and runs">⟳</button>
+        <HelpButton />
       </div>
     </header>
   );
