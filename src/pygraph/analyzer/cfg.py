@@ -79,16 +79,23 @@ class _Builder:
         self.connect(preds, nid)
         return [(nid, None)]
 
+    def _leave(self, nid: str, label: str) -> None:
+        """Leave the function: through the innermost enclosing finally, if any."""
+        if self.finally_stack:
+            self.finally_stack[-1].append((nid, label))
+        else:
+            self.connect([(nid, label)], "exit")
+
     def s_Return(self, s, preds):
         nid = self.new(s, "return")
         self.connect(preds, nid)
-        self.connect([(nid, "return")], "exit")
+        self._leave(nid, "return")
         return []
 
     def s_Raise(self, s, preds):
         nid = self.new(s, "raise")
         self.connect(preds, nid)
-        self.connect([(nid, "raise")], "exit")
+        self._leave(nid, "raise")
         return []
 
     def s_Break(self, s, preds):
@@ -147,6 +154,8 @@ class _Builder:
     def s_Try(self, s, preds):
         h = self.new(s, "try", "try:")
         self.connect(preds, h)
+        if s.finalbody:
+            self.finally_stack.append([])  # returns/raises inside go through finally
         body_out = self.block(s.body, [(h, None)])
         outs = self.block(s.orelse, body_out) if s.orelse else body_out
         for handler in s.handlers:
@@ -157,11 +166,18 @@ class _Builder:
             self.connect([(h, "exception")], hn)
             outs = outs + self.block(handler.body, [(hn, None)])
         if s.finalbody:
+            leaving = self.finally_stack.pop()
             first = s.finalbody[0]
             fin = self.add_node(f"f{first.lineno}_{len(self.nodes)}", "finally",
                                 first.lineno, first.lineno, "finally:")
             self.connect(outs, fin)
-            return self.block(s.finalbody, [(fin, None)])
+            self.connect(leaving, fin)
+            fin_out = self.block(s.finalbody, [(fin, None)])
+            # after finally, a pending return/raise continues leaving the function
+            for label in sorted({lbl for _, lbl in leaving}):
+                for src, _ in fin_out:
+                    self._leave(src, label)
+            return fin_out if outs else []
         return outs
 
     s_TryStar = s_Try

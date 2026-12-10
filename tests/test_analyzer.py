@@ -99,3 +99,29 @@ def test_static_edges_through_local_types(tmp_path):
     edges = {(e["source"], e["target"]) for e in p.call_edges}
     for fn in ("direct", "via_factory", "via_annotation", "via_ann_assign"):
         assert (f"main:{fn}", "shapes:Scene.render") in edges, fn
+
+
+def test_cfg_return_inside_try_goes_through_finally(tmp_path):
+    src = (
+        "def f(x):\n"
+        "    try:\n"
+        "        if x:\n"
+        "            return 1\n"
+        "        y = 2\n"
+        "    finally:\n"
+        "        cleanup()\n"
+        "    return y\n"
+    )
+    (tmp_path / "m.py").write_text(src, encoding="utf-8")
+    p = analyze_project(tmp_path)
+    n = p.nodes["m:f"]
+    cfg = build_cfg(p.trees["m"], src, n.name, n.lineno)
+    by_line = {node.get("lineno"): node["id"] for node in cfg["nodes"] if node["kind"] != "finally"}
+    fin = next(node["id"] for node in cfg["nodes"] if node["kind"] == "finally")
+    edges = {(e["source"], e["target"], e["label"]) for e in cfg["edges"]}
+    ret_in_try = by_line[4]
+    assert (ret_in_try, fin, "return") in edges          # return passes through finally
+    assert (ret_in_try, "exit", "return") not in edges   # not straight out
+    cleanup = by_line[7]
+    assert (cleanup, "exit", "return") in edges          # then leaves the function
+    assert any(s == cleanup and t == by_line[8] for s, t, _ in edges)  # or falls through
