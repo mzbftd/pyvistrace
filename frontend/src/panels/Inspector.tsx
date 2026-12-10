@@ -261,25 +261,29 @@ function VariableHistory({ name, call, steps }: { name: string; call: Call; step
 function ChildCalls({ call }: { call: Call }) {
   const { project, openCall } = useApp();
   const LIMIT = 50;
-  const { data } = useAsync(() => api.calls(call.run_id, { parent: call.id, limit: LIMIT }), [call.id]);
+  const many = (call.n_children ?? 0) > 5;
+  const [open, setOpen] = useState(!many); // long lists start folded so "Out" stays in reach
+  const { data } = useAsync(() => (open ? api.calls(call.run_id, { parent: call.id, limit: LIMIT }) : null), [call.id, open]);
   if (!project) return null;
   return (
     <>
-      <h4>
-        Calls made by this call <span className="muted">({call.n_children?.toLocaleString()})</span>
+      <h4 className="foldable" onClick={() => setOpen(!open)}>
+        <span className="caret">{open ? "▾" : "▸"}</span> Calls made by this call{" "}
+        <span className="muted">({call.n_children?.toLocaleString()})</span>
       </h4>
-      {!data && <div className="muted">loading…</div>}
-      {data?.items.map((k) => (
-        <div key={k.id} className="edge-call" onClick={() => openCall(k.id, resolveNode(project, k.node_id) ?? k.node_id)}>
-          <div className="edge-fn">
-            ƒ {callLabel(project, k)} <span className="muted">#{k.id}</span>
+      {open && !data && <div className="muted">loading…</div>}
+      {open &&
+        data?.items.map((k) => (
+          <div key={k.id} className="edge-call" onClick={() => openCall(k.id, resolveNode(project, k.node_id) ?? k.node_id)}>
+            <div className="edge-fn">
+              ƒ {callLabel(project, k)} <span className="muted">#{k.id}</span>
+            </div>
+            <div className="edge-in">
+              <CallSummary c={k} />
+            </div>
           </div>
-          <div className="edge-in">
-            <CallSummary c={k} />
-          </div>
-        </div>
-      ))}
-      {(call.n_children ?? 0) > LIMIT && <div className="muted">first {LIMIT} shown; the call tree below has all</div>}
+        ))}
+      {open && (call.n_children ?? 0) > LIMIT && <div className="muted">first {LIMIT} shown; the call tree below has all</div>}
     </>
   );
 }

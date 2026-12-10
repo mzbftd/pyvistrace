@@ -329,3 +329,7 @@ button.mini { padding: 0 6px; font-size: 10.5px; line-height: 16px; opacity: 0.5
 .call-list-head { display: flex; align-items: center; gap: 10px; }
 .call-search { margin: 2px 0; width: 260px; padding: 1px 6px; font-size: 12px; }
 
+
+h4.foldable { cursor: pointer; user-select: none; }
+h4.foldable:hover { color: #e6e8eb; }
+
