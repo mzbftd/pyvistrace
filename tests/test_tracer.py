@@ -70,3 +70,19 @@ def test_runtime_edges(traced):
     store, run_id = traced
     edges = {(e["source"], e["target"]): e["count"] for e in store.runtime_edges(run_id)}
     assert edges[("pkg.geometry:total_area", "pkg.geometry:Circle.area")] == 3
+
+
+def test_node_ids_keep_file_name_case(tmp_path):
+    """Module ids from the tracer must match the static ids, also on Windows
+    where paths are compared case-insensitively."""
+    from conftest import write_project
+
+    proj = write_project(tmp_path / "Proj", {
+        "MyPkg/__init__.py": "",
+        "MyPkg/Helpers.py": "def Work(x):\n    return x * 2\n",
+        "Main.py": "from MyPkg.Helpers import Work\n\ndef Go():\n    return Work(3)\n\nGo()\n",
+    })
+    db = tmp_path / "t.db"
+    run(str(proj / "Main.py"), [], root=proj, db=db, quiet=True)
+    ids = {r[2] for r in TraceStore(db).call_rows(1)}
+    assert ids == {"Main", "MyPkg.__init__", "MyPkg.Helpers", "Main:Go", "MyPkg.Helpers:Work"}

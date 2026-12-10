@@ -106,13 +106,21 @@ class Recorder:
         path = norm_path(fn)
         if path.startswith(_PYGRAPH_DIR + os.sep):
             return None
-        inside = path.startswith(self.root_norm + os.sep) or any(
-            path.startswith(p + os.sep) or path == p for p in self._include)
+        in_root = path.startswith(self.root_norm + os.sep)
+        inside = in_root or any(path.startswith(p + os.sep) or path == p for p in self._include)
         if not inside:
             return None
         if any(path.startswith(p + os.sep) or path == p for p in self._exclude):
             return None
-        rel_parts = Path(path).relative_to(self.root_norm).parts if path.startswith(self.root_norm) else ()
+        # ids and paths come from the real file name: normcase lowercases on Windows,
+        # which would not match the ids of the static analysis
+        real = Path(os.path.abspath(fn)).resolve()
+        if in_root:
+            try:
+                real.relative_to(self.root)
+            except ValueError:  # symlink pointing out of the root
+                real = Path(os.path.abspath(fn))
+        rel_parts = real.relative_to(self.root).parts if in_root else ()
         if any(part in EXCLUDED_DIRS or part.startswith(".") for part in rel_parts[:-1]):
             return None
         qual = getattr(code, "co_qualname", name)
@@ -121,12 +129,12 @@ class Recorder:
         # (file, first line) key with the module itself.
         if self.project is not None and name != "<module>":
             node_id = self.project.lookup_code(fn, code.co_firstlineno)
-        if path.startswith(self.root_norm):
-            mod_id = module_id_for(Path(path), Path(self.root_norm))
-            rel = Path(path).relative_to(self.root_norm).as_posix()
+        if in_root:
+            mod_id = module_id_for(real, self.root)
+            rel = real.relative_to(self.root).as_posix()
         else:
-            mod_id = Path(path).stem
-            rel = path
+            mod_id = real.stem
+            rel = real.as_posix()
         if node_id is None:
             node_id = mod_id if name == "<module>" else f"{mod_id}:{qual}"
         n = code.co_argcount + code.co_kwonlyargcount
