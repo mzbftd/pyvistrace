@@ -122,7 +122,11 @@ def _norm(a: np.ndarray, lo: float, hi: float) -> np.ndarray:
 
 
 def auto_cmap(lo: float, hi: float) -> str:
-    return "diverging" if lo < 0 < hi else "viridis"
+    """Diverging (centred on 0) only when both signs carry weight, e.g. weights
+    or gradients; data that dips slightly below 0 (noise) stays sequential."""
+    if lo < 0 < hi and min(-lo, hi) >= 0.2 * max(-lo, hi):
+        return "diverging"
+    return "viridis"
 
 
 def _range(a: np.ndarray, cmap: str) -> tuple[float, float]:

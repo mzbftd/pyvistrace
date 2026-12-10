@@ -154,3 +154,10 @@ def test_fingerprint_sees_attribute_and_slot_changes():
     before = fingerprint(box)
     box.items["x"] = 1  # same dict object, mutated one level down
     assert fingerprint(box) != before
+
+
+def test_auto_colormap_needs_both_signs():
+    from pygraph.values.arrays import auto_cmap
+    assert auto_cmap(-1.0, 1.2) == "diverging"
+    assert auto_cmap(-0.08, 1.07) == "viridis"   # noisy image
+    assert auto_cmap(0.0, 5.0) == "viridis"
