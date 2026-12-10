@@ -238,7 +238,14 @@ class Serializer:
         for k, v in attrs:
             val = self._value(v, depth + 1, blobs, seen2) if depth < L.max_depth else _leaf(v)
             out_attrs.append([k, val])
-        return {"kind": "object", "type": tname, "repr": safe_repr(obj, L.max_repr),
+        if type(obj).__repr__ is object.__repr__ and attrs:
+            # no custom repr: "Account(owner='ada', _balance=10)" says more than "<Account object>"
+            parts = ", ".join(f"{k}={val['repr']}" for k, val in out_attrs[:6])
+            text = f"{type(obj).__name__}({parts}{', …' if len(out_attrs) > 6 else ''})"
+            short = text if len(text) <= L.max_repr else text[: L.max_repr - 1] + "…"
+        else:
+            short = safe_repr(obj, L.max_repr)
+        return {"kind": "object", "type": tname, "repr": short,
                 "attrs": out_attrs, "truncated": total > L.max_attrs}
 
     # arrays -----------------------------------------------------------------
@@ -443,54 +450,79 @@ def _clean_floats(x):
 
 # -- change detection -----------------------------------------------------------
 
-def fingerprint(obj):
-    """Cheap token that changes when ``obj`` is rebound or (usually) mutated."""
+_SLOTS_CACHE: dict[type, tuple[str, ...]] = {}
+
+
+def _slot_names(t: type) -> tuple[str, ...]:
+    names = _SLOTS_CACHE.get(t)
+    if names is None:
+        found = []
+        for klass in t.__mro__:
+            slots = klass.__dict__.get("__slots__", ())
+            if isinstance(slots, str):
+                slots = (slots,)
+            found += [s for s in slots if isinstance(s, str) and s not in ("__dict__", "__weakref__")]
+        names = _SLOTS_CACHE[t] = tuple(found)
+    return names
+
+
+def fingerprint(obj, depth: int = 1):
+    """Cheap token that changes when ``obj`` is rebound or (usually) mutated.
+
+    Containers and object attributes are looked at ``depth`` levels deep, so
+    ``self.items[k] = v`` changes the fingerprint of ``self``.
+    """
     t = type(obj)
     if obj is None or t in (bool, int, float, complex):
         return (t, obj)
-    if t is str:
-        return (t, len(obj), hash(obj))
-    if t in (bytes,):
+    if t is str or t is bytes:
         return (t, len(obj), hash(obj))
     oid = id(obj)
+    sub = (lambda v: fingerprint(v, depth - 1)) if depth > 0 else id
     if t in (list, tuple):
-        return (oid, t, len(obj), tuple(map(id, obj[:16])), tuple(map(id, obj[-4:])))
+        return (oid, t, len(obj), tuple(map(sub, obj[:16])), tuple(map(id, obj[-4:])))
     if t is dict:
-        n = len(obj)
         items = []
         for i, (k, v) in enumerate(obj.items()):
             if i >= 16:
                 break
-            items.append((id(k), id(v)))
-        return (oid, t, n, tuple(items))
+            items.append((id(k), sub(v)))
+        return (oid, t, len(obj), tuple(items))
     if t in (set, frozenset):
         return (oid, t, len(obj))
     np = _module_loaded("numpy")
     if np is not None and t is np.ndarray:
-        return (oid, obj.shape, obj.dtype.str, _array_checksum(obj, np))
+        return (oid, obj.shape, obj.dtype.str, _array_checksum(obj, np, full=depth >= 1))
     torch = _module_loaded("torch")
     if torch is not None and isinstance(obj, torch.Tensor):
         try:
             return (oid, tuple(obj.shape), obj._version)
         except Exception:
             return (oid,)
+    if depth < 0:
+        return (oid,)
+    attrs = []
     try:
         d = object.__getattribute__(obj, "__dict__")
     except (AttributeError, TypeError):
         d = None
     if isinstance(d, dict):
-        return (oid, t, tuple((k, id(v)) for k, v in list(d.items())[:24]))
-    return (oid, t)
+        attrs = [(k, sub(v)) for k, v in list(d.items())[:24]]
+    for name in _slot_names(t)[:24]:
+        try:
+            attrs.append((name, sub(object.__getattribute__(obj, name))))
+        except AttributeError:
+            attrs.append((name, None))  # slot not set yet
+    return (oid, t, tuple(attrs))
 
-
-def _array_checksum(arr, np) -> int:
+def _array_checksum(arr, np, full: bool = True) -> int:
     import zlib
     try:
-        if arr.nbytes <= 4 * 2**20:
+        if full and arr.nbytes <= 4 * 2**20:
             buf = np.ascontiguousarray(arr).view(np.uint8) if arr.dtype.kind != "O" else None
             return zlib.crc32(buf.tobytes()) if buf is not None else id(arr)
         flat = arr.reshape(-1)
-        step = max(1, flat.size // 65536)
+        step = max(1, flat.size // (65536 if full else 4096))
         return zlib.crc32(np.ascontiguousarray(flat[::step]).tobytes())
     except Exception:
         return 0

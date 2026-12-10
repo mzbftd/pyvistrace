@@ -135,3 +135,22 @@ def test_fingerprint_detects_inplace_change():
     before = fingerprint(lst)
     lst.append(3)
     assert fingerprint(lst) != before
+
+
+def test_fingerprint_sees_attribute_and_slot_changes():
+    class Slotted:
+        __slots__ = ("a", "b")
+
+    s = Slotted()
+    before = fingerprint(s)
+    s.a = 1
+    assert fingerprint(s) != before
+
+    class Box:
+        def __init__(self):
+            self.items = {}
+
+    box = Box()
+    before = fingerprint(box)
+    box.items["x"] = 1  # same dict object, mutated one level down
+    assert fingerprint(box) != before
