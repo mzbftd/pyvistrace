@@ -41,6 +41,10 @@ def _cmd_run(ns) -> int:
     vlimits = Limits(max_array_bytes=int(ns.max_array_mb * 2**20))
     summary = run(ns.target, ns.args, root=ns.root, module=ns.module, db=ns.db, limits=limits,
                   value_limits=vlimits, backend=ns.backend)
+    if ns.serve:
+        serve_ns = argparse.Namespace(path=summary["root"], db=summary["db"], host="127.0.0.1", port=None,
+                                      no_browser=False)
+        _cmd_serve(serve_ns)
     return summary["exit_code"]
 
 
@@ -154,6 +158,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--max-line-hits", type=int, default=50, help="recorded executions of one line per call")
     r.add_argument("--max-array-mb", type=float, default=16.0, help="raw array data kept for slicing")
     r.add_argument("--no-lines", action="store_true", help="record calls only (faster)")
+    r.add_argument("--serve", action="store_true", help="open the web UI on the recording afterwards")
     r.add_argument("--backend", choices=["monitoring", "settrace"], help=argparse.SUPPRESS)
     r.add_argument("target")
     r.add_argument("args", nargs=argparse.REMAINDER)

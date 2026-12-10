@@ -28,6 +28,9 @@ pygraph run -m mein_paket.cli         # oder als Modul
 # 2. Oberfläche öffnen
 pygraph serve mein_projekt            # öffnet http://127.0.0.1:8765
 
+# oder beides in einem Schritt
+pygraph run --serve mein_projekt/main.py
+
 # optional: nur die statische Struktur als JSON
 pygraph analyze mein_projekt
 ```
