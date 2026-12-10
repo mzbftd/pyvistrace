@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   base: "/",
   build: {
-    outDir: "../src/pygraph/web/static",
+    outDir: "../src/pyvistrace/web/static",
     emptyOutDir: true,
     chunkSizeWarningLimit: 2500,
   },

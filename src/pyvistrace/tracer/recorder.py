@@ -24,7 +24,7 @@ from ..analyzer.structure import EXCLUDED_DIRS, Project, module_id_for, norm_pat
 from ..store.sqlite import TraceWriter
 from ..values import Serializer, fingerprint
 
-_PYGRAPH_DIR = norm_path(Path(__file__).resolve().parents[1])
+_OWN_DIR = norm_path(Path(__file__).resolve().parents[1])
 
 _MISSING = object()
 # module-level names that are definitions, not data
@@ -112,7 +112,7 @@ class Recorder:
         if not fn or fn.startswith("<"):
             return None
         path = norm_path(fn)
-        if path.startswith(_PYGRAPH_DIR + os.sep):
+        if path.startswith(_OWN_DIR + os.sep):
             return None
         in_root = path.startswith(self.root_norm + os.sep)
         inside = in_root or any(path.startswith(p + os.sep) or path == p for p in self._include)

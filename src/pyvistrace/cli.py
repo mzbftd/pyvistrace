@@ -1,4 +1,4 @@
-"""Command line: pygraph analyze | run | serve."""
+"""Command line: pyvistrace analyze | run | serve."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ def _cmd_analyze(ns) -> int:
     from .analyzer import analyze_project
     root = Path(ns.path).resolve()
     project = analyze_project(root)
-    out = Path(ns.output) if ns.output else root / ".pygraph" / "structure.json"
+    out = Path(ns.output) if ns.output else root / ".pyvistrace" / "structure.json"
     from .store.sqlite import ensure_dir
     ensure_dir(out.parent)
     out.write_text(json.dumps(project.to_dict(), indent=1), encoding="utf-8")
@@ -54,7 +54,7 @@ def _cmd_runs(ns) -> int:
     from .tracer.runner import default_db
     db = Path(ns.db) if ns.db else default_db(Path(ns.path).resolve())
     if not db.exists():
-        print(f"[pygraph] no trace database at {db}", file=sys.stderr)
+        print(f"[pyvistrace] no trace database at {db}", file=sys.stderr)
         return 1
     store = TraceStore(db)
     runs = store.runs()  # newest first
@@ -63,7 +63,7 @@ def _cmd_runs(ns) -> int:
         known = {r["id"] for r in runs}
         missing = [i for i in ns.delete if i not in known]
         if missing:
-            print(f"[pygraph] unknown run(s): {missing}", file=sys.stderr)
+            print(f"[pyvistrace] unknown run(s): {missing}", file=sys.stderr)
             return 1
         delete = list(ns.delete)
     elif ns.keep is not None:
@@ -83,7 +83,7 @@ def _cmd_runs(ns) -> int:
 
 
 def _hint_other_recordings(root: Path, db: Path) -> None:
-    """`pygraph run` stores recordings under the project root it detects
+    """`pyvistrace run` stores recordings under the project root it detects
     (pyproject.toml, .git, ...), which can be a parent of the folder given to
     serve. Point to a parent's recordings when they are newer than ours."""
     from .store.sqlite import TraceStore
@@ -97,10 +97,11 @@ def _hint_other_recordings(root: Path, db: Path) -> None:
 
     mine = newest(db) if db.exists() else 0.0
     for parent in root.parents:
-        other = parent / ".pygraph" / "trace.db"
+        from .tracer.runner import default_db
+        other = default_db(parent)
         if other.exists() and newest(other) > mine:
-            print(f"[pygraph] note: newer recordings are in {other}, probably made by `pygraph run` from "
-                  f"{parent}. To see them: pygraph serve \"{parent}\"", file=sys.stderr)
+            print(f"[pyvistrace] note: newer recordings are in {other}, probably made by `pyvistrace run` from "
+                  f"{parent}. To see them: pyvistrace serve \"{parent}\"", file=sys.stderr)
             return
 
 
@@ -133,27 +134,27 @@ def _cmd_serve(ns) -> int:
     from .tracer.runner import default_db
     root = Path(ns.path).resolve()
     if not root.is_dir():
-        print(f"[pygraph] not a directory: {root}", file=sys.stderr)
+        print(f"[pyvistrace] not a directory: {root}", file=sys.stderr)
         return 2
     db = Path(ns.db) if ns.db else default_db(root)
     port = _pick_port(ns.host, ns.port)
     if port is None:
         what = f"port {ns.port} is" if ns.port is not None else "no free port found, ports are all"
-        print(f"[pygraph] {what} in use (another pygraph serve still running?). "
+        print(f"[pyvistrace] {what} in use (another pyvistrace serve still running?). "
               f"Stop it or choose one with --port.", file=sys.stderr)
         return 1
     if ns.port is None and port != DEFAULT_PORT:
-        print(f"[pygraph] port {DEFAULT_PORT} is in use, using {port}", file=sys.stderr)
+        print(f"[pyvistrace] port {DEFAULT_PORT} is in use, using {port}", file=sys.stderr)
     ns.port = port
     if not ns.db:
         _hint_other_recordings(root, db)
     if ns.host not in ("127.0.0.1", "localhost", "::1"):
-        print(f"[pygraph] WARNING: listening on {ns.host} without any authentication. Everyone who can reach "
+        print(f"[pyvistrace] WARNING: listening on {ns.host} without any authentication. Everyone who can reach "
               f"this port can read the project's source code and every recorded value (which may include "
               f"secrets). Only do this on a trusted network.", file=sys.stderr)
     app = create_app(root, db)
     url = f"http://{ns.host}:{ns.port}/"
-    print(f"[pygraph] serving {root} at {url}  (trace db: {db})", file=sys.stderr)
+    print(f"[pyvistrace] serving {root} at {url}  (trace db: {db})", file=sys.stderr)
     if not ns.no_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     uvicorn.run(app, host=ns.host, port=ns.port, log_level="warning")
@@ -161,19 +162,19 @@ def _cmd_serve(ns) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="pygraph", description=__doc__)
-    p.add_argument("--version", action="version", version=f"pygraph {__version__}")
+    p = argparse.ArgumentParser(prog="pyvistrace", description=__doc__)
+    p.add_argument("--version", action="version", version=f"pyvistrace {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     a = sub.add_parser("analyze", help="static structure of a project")
     a.add_argument("path", nargs="?", default=".")
-    a.add_argument("-o", "--output", help="output JSON (default: <path>/.pygraph/structure.json)")
+    a.add_argument("-o", "--output", help="output JSON (default: <path>/.pyvistrace/structure.json)")
     a.set_defaults(func=_cmd_analyze)
 
     r = sub.add_parser("run", help="run a script or module and record calls, lines and values")
     r.add_argument("-m", dest="module", action="store_true", help="TARGET is a module name")
     r.add_argument("--root", help="project root (default: nearest folder with pyproject/.git/...)")
-    r.add_argument("--db", help="trace database (default: <root>/.pygraph/trace.db)")
+    r.add_argument("--db", help="trace database (default: <root>/.pyvistrace/trace.db)")
     r.add_argument("--include", action="append", help="additional path to trace (repeatable)")
     r.add_argument("--exclude", action="append", help="path inside the root not to trace (repeatable)")
     r.add_argument("--max-calls", type=int, default=200_000)
@@ -190,7 +191,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     rn = sub.add_parser("runs", help="list recorded runs, delete old ones")
     rn.add_argument("path", nargs="?", default=".")
-    rn.add_argument("--db", help="trace database (default: <path>/.pygraph/trace.db)")
+    rn.add_argument("--db", help="trace database (default: <path>/.pyvistrace/trace.db)")
     g = rn.add_mutually_exclusive_group()
     g.add_argument("--delete", type=int, nargs="+", metavar="ID", help="delete these runs")
     g.add_argument("--keep", type=int, metavar="N", help="keep only the newest N runs")
@@ -198,7 +199,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("serve", help="open the web UI")
     s.add_argument("path", nargs="?", default=".")
-    s.add_argument("--db", help="trace database (default: <path>/.pygraph/trace.db)")
+    s.add_argument("--db", help="trace database (default: <path>/.pyvistrace/trace.db)")
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=None, help=f"default: {DEFAULT_PORT} or the next free one")
     s.add_argument("--no-browser", action="store_true")
@@ -207,7 +208,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    # no console re-encoding here: `pygraph run` must leave the traced
+    # no console re-encoding here: `pyvistrace run` must leave the traced
     # program's stdout/stderr exactly as plain python would set them up
     ns = build_parser().parse_args(argv)
     return ns.func(ns)

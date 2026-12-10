@@ -1,7 +1,7 @@
-"""Demo: train a tiny CNN for a few steps and inspect tensors in pygraph.
+"""Demo: train a tiny CNN for a few steps and inspect tensors in pyvistrace.
 
     pip install torch
-    pygraph run --serve examples/torch_cnn/train.py
+    pyvistrace run --serve examples/torch_cnn/train.py
 """
 
 import torch

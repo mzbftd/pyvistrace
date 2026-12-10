@@ -1,6 +1,6 @@
 """Demo: detect circles in a synthetic image.
 
-    pygraph run --serve examples/image_pipeline/main.py
+    pyvistrace run --serve examples/image_pipeline/main.py
 """
 
 import numpy as np

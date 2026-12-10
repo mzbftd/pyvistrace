@@ -2,8 +2,8 @@ import sys
 
 import pytest
 
-from pygraph.store import TraceStore
-from pygraph.tracer import run
+from pyvistrace.store import TraceStore
+from pyvistrace.tracer import run
 
 BACKENDS = ["settrace"] + (["monitoring"] if hasattr(sys, "monitoring") else [])
 
@@ -93,7 +93,7 @@ def test_daemon_thread_calls_keep_their_parent_and_exit_code(tmp_path, backend):
     """A daemon thread still running at exit: its open call must be written so
     the calls it made are not orphaned; the program's exit code is kept."""
     from conftest import write_project
-    from pygraph import cli
+    from pyvistrace import cli
 
     proj = write_project(tmp_path / "d", {"main.py": """
         import sys, threading, time
@@ -178,7 +178,7 @@ def test_run_module_mode(tmp_path, monkeypatch):
     assert call["args"][0]["value"]["repr"] == "21" and call["ret"]["repr"] == "42"
 
 
-def test_pygraph_folder_is_git_ignored(sample_project):
+def test_pyvistrace_folder_is_git_ignored(sample_project):
     run(str(sample_project / "main.py"), [], root=sample_project, quiet=True)
-    ignore = sample_project / ".pygraph" / ".gitignore"
+    ignore = sample_project / ".pyvistrace" / ".gitignore"
     assert ignore.read_text(encoding="utf-8").strip().endswith("*")

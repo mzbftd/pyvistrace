@@ -1,4 +1,4 @@
-from pygraph.analyzer import analyze_project, build_cfg
+from pyvistrace.analyzer import analyze_project, build_cfg
 
 
 def test_structure_nodes(sample_project):

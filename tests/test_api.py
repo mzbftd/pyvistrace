@@ -1,8 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from pygraph.server import create_app
-from pygraph.tracer import run
+from pyvistrace.server import create_app
+from pyvistrace.tracer import run
 
 
 @pytest.fixture

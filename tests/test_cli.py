@@ -1,6 +1,6 @@
 import socket
 
-from pygraph import cli
+from pyvistrace import cli
 
 
 def test_pick_port_skips_busy_default(monkeypatch):
@@ -27,8 +27,8 @@ def test_analyze_writes_structure(tmp_path, capsys):
 
 
 def test_runs_keep_deletes_old_runs_and_unused_values(sample_project, tmp_path, capsys):
-    from pygraph.store import TraceStore
-    from pygraph.tracer import run
+    from pyvistrace.store import TraceStore
+    from pyvistrace.tracer import run
 
     db = tmp_path / "t.db"
     for _ in range(3):

@@ -3,7 +3,7 @@ import { Panel, useReactFlow, type NodeChange } from "@xyflow/react";
 
 type Positions = Record<string, { x: number; y: number }>;
 
-const PREFIX = "pygraph:layout:";
+const PREFIX = "pyvistrace:layout:";
 
 function load(key: string | null): Positions {
   if (!key) return {};

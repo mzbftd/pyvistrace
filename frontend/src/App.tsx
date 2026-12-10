@@ -19,11 +19,11 @@ function HelpButton() {
   }, [open]);
   return (
     <>
-      <button onClick={() => setOpen(!open)} title="how to use pygraph" className={open ? "on" : ""}>?</button>
+      <button onClick={() => setOpen(!open)} title="how to use pyvistrace" className={open ? "on" : ""}>?</button>
       {open && (
         <div className="help" onClick={() => setOpen(false)}>
           <div className="help-box" onClick={(e) => e.stopPropagation()}>
-            <h3>Using pygraph</h3>
+            <h3>Using pyvistrace</h3>
             <dl>
               <dt>Double-click a box</dt><dd>open it: package → module → class → function</dd>
               <dt>Click a box</dt><dd>details, callers and callees on the right</dd>
@@ -38,7 +38,7 @@ function HelpButton() {
               <dt>history (on a local)</dt><dd>every value the variable had during the call</dd>
               <dt>Modules</dt><dd>"Code flow" steps through the module's top-level code</dd>
             </dl>
-            <div className="muted">Record again with <code>pygraph run</code>; the page offers new runs by itself. Esc closes this.</div>
+            <div className="muted">Record again with <code>pyvistrace run</code>; the page offers new runs by itself. Esc closes this.</div>
           </div>
         </div>
       )}
@@ -54,7 +54,7 @@ function TopBar() {
   const newer = newest && runId !== null && newest.id > runId && newest.status !== "running" ? newest : null;
   return (
     <header className="topbar">
-      <span className="logo">pygraph</span>
+      <span className="logo">pyvistrace</span>
       <nav className="crumbs">
         {crumbs.map((id, i) => {
           const n = project!.nodes[id];
@@ -131,7 +131,7 @@ function Main() {
     const root = project.nodes[project.root_id];
     const n = project.nodes[focus];
     const here = n && focus !== project.root_id ? `${displayName(n)} · ` : "";
-    document.title = `${here}${root?.name ?? "project"} · pygraph`;
+    document.title = `${here}${root?.name ?? "project"} · pyvistrace`;
   }, [project, focus]);
   // start sizes follow the window, so laptops keep room for the graph
   const [sideW, setSideW] = useState(() => Math.round(Math.min(260, Math.max(180, window.innerWidth * 0.15))));
@@ -140,7 +140,7 @@ function Main() {
   if (error)
     return (
       <div className="center-msg error">
-        Cannot reach the pygraph server: {error}
+        Cannot reach the pyvistrace server: {error}
       </div>
     );
   if (!project || !focus) return <div className="center-msg">Loading project…</div>;

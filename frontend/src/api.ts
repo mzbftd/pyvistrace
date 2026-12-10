@@ -1,4 +1,4 @@
-// Typed access to the pygraph HTTP API.
+// Typed access to the pyvistrace HTTP API.
 
 export type NodeKind = "directory" | "module" | "class" | "function" | "lambda";
 

@@ -2,7 +2,7 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from pygraph.values import Serializer, fingerprint  # noqa: E402
+from pyvistrace.values import Serializer, fingerprint  # noqa: E402
 
 
 def test_tensor_snapshot_image_and_meta():
@@ -46,8 +46,8 @@ def test_inplace_tensor_change_is_detected():
 
 def test_trace_forward_through_nn_call(tmp_path):
     from conftest import write_project
-    from pygraph.store import TraceStore
-    from pygraph.tracer import run
+    from pyvistrace.store import TraceStore
+    from pyvistrace.tracer import run
 
     proj = write_project(tmp_path / "tproj", {"main.py": """
         import torch
@@ -81,7 +81,7 @@ def test_trace_forward_through_nn_call(tmp_path):
 
 
 def test_module_fingerprint_moves_with_optimizer_steps():
-    from pygraph.values import fingerprint
+    from pyvistrace.values import fingerprint
     m = torch.nn.Linear(3, 2)
     opt = torch.optim.SGD(m.parameters(), lr=0.1)
     before = fingerprint(m)

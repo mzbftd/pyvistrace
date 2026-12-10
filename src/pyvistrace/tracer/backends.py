@@ -27,7 +27,7 @@ class MonitoringBackend:
         mon = sys.monitoring
         for tool in (mon.DEBUGGER_ID, mon.PROFILER_ID, 3, 4, 5):
             if mon.get_tool(tool) is None:
-                mon.use_tool_id(tool, "pygraph")
+                mon.use_tool_id(tool, "pyvistrace")
                 self.tool_id = tool
                 break
         else:

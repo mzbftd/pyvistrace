@@ -21,7 +21,7 @@ from typing import Iterator
 EXCLUDED_DIRS = {
     "__pycache__", "node_modules", "site-packages", "build", "dist",
     "venv", "env", ".venv", ".env", ".git", ".hg", ".tox", ".nox",
-    ".mypy_cache", ".pytest_cache", ".ruff_cache", ".pygraph",
+    ".mypy_cache", ".pytest_cache", ".ruff_cache", ".pyvistrace", ".pygraph",
 }
 
 

@@ -63,7 +63,7 @@ function CallsOfNode({ nodeId }: { nodeId: string }) {
     runId !== null &&
     api.calls(runId, { node: nodeId, limit: PAGE, offset: items.length, q: q || undefined }).then((r) => setItems((x) => [...x, ...r.items]));
 
-  if (runId === null) return <div className="muted pad">No recording yet. Run <code>pygraph run your_script.py</code> first.</div>;
+  if (runId === null) return <div className="muted pad">No recording yet. Run <code>pyvistrace run your_script.py</code> first.</div>;
   if (err) return <div className="error pad">{err}</div>;
   if (total === 0 && !q) return <div className="muted pad">This function was not called in this run.</div>;
   return (
@@ -137,7 +137,7 @@ function CallTree() {
     if (runId === null) return;
     api.calls(runId, { root: true, limit: 500 }).then((r) => setRoots(r.items));
   }, [runId]);
-  if (runId === null) return <div className="muted pad">No recording yet. Run <code>pygraph run your_script.py</code> first.</div>;
+  if (runId === null) return <div className="muted pad">No recording yet. Run <code>pyvistrace run your_script.py</code> first.</div>;
   if (!roots) return <div className="muted pad">loading…</div>;
   return (
     <div className="call-list">

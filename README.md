@@ -1,4 +1,4 @@
-# pygraph
+# pyvistrace
 
 Stellt Python-Projekte grafisch in einer Weboberfläche dar, von Paketen und Modulen bis hinunter zu einzelnen Anweisungen. Dazu zeigt es die echten Daten, die zwischen Funktionen fließen: was in einen Aufruf hineingeht, was herauskommt und wie sich jede Variable Zeile für Zeile ändert. NumPy-Arrays und PyTorch-Tensoren erscheinen als Bilder, mit Statistik, Histogramm und frei wählbaren Schnitten durch beliebig viele Dimensionen.
 
@@ -7,7 +7,8 @@ Läuft auf Windows, macOS und Linux mit Python 3.10 bis 3.14.
 ## Installation
 
 ```bash
-pip install git+https://github.com/mzbftd/pygraph.git
+pip install pyvistrace                                   # sobald auf PyPI veröffentlicht
+pip install git+https://github.com/mzbftd/pygraph.git   # aktueller Stand aus dem Repo
 ```
 
 Für die Entwicklung im geklonten Repo:
@@ -22,28 +23,28 @@ Die Weboberfläche liegt fertig gebaut im Paket. Node.js braucht man nur, um das
 
 ```bash
 # 1. Programm unter Aufzeichnung ausführen (Argumente gehen an das Skript)
-pygraph run mein_projekt/main.py --epochs 3
-pygraph run -m mein_paket.cli         # oder als Modul
+pyvistrace run mein_projekt/main.py --epochs 3
+pyvistrace run -m mein_paket.cli         # oder als Modul
 
 # 2. Oberfläche öffnen
-pygraph serve mein_projekt            # öffnet http://127.0.0.1:8765
+pyvistrace serve mein_projekt            # öffnet http://127.0.0.1:8765
 
 # oder beides in einem Schritt
-pygraph run --serve mein_projekt/main.py
+pyvistrace run --serve mein_projekt/main.py
 
 # optional: nur die statische Struktur als JSON
-pygraph analyze mein_projekt
+pyvistrace analyze mein_projekt
 ```
 
-Die Aufzeichnung liegt in `<projekt>/.pygraph/trace.db` (SQLite). Jeder `pygraph run` legt einen neuen Lauf an; in der Oberfläche wählt man ihn oben rechts aus. Gleiche Werte werden über Läufe hinweg nur einmal gespeichert.
+Die Aufzeichnung liegt in `<projekt>/.pyvistrace/trace.db` (SQLite). Jeder `pyvistrace run` legt einen neuen Lauf an; in der Oberfläche wählt man ihn oben rechts aus. Gleiche Werte werden über Läufe hinweg nur einmal gespeichert.
 
 ```bash
-pygraph runs mein_projekt              # Läufe auflisten
-pygraph runs mein_projekt --keep 5     # nur die 5 neuesten behalten
-pygraph runs mein_projekt --delete 3 4 # einzelne Läufe löschen
+pyvistrace runs mein_projekt              # Läufe auflisten
+pyvistrace runs mein_projekt --keep 5     # nur die 5 neuesten behalten
+pyvistrace runs mein_projekt --delete 3 4 # einzelne Läufe löschen
 ```
 
-Die Wurzel des Projekts ist der nächste übergeordnete Ordner mit `pyproject.toml`, `setup.py`, `.git` oder `requirements.txt`; dort liegt auch `.pygraph/trace.db`. Mit `--root` lässt sie sich direkt angeben. `pygraph serve` muss dieselbe Wurzel bekommen: `pygraph run` nennt am Ende den passenden Befehl, und `pygraph run --serve` erledigt beides in einem Schritt. Aufgezeichnet wird nur Code innerhalb der Wurzel; Bibliotheken wie NumPy oder Torch laufen ungebremst. Ruft eine Bibliothek Projektcode zurück, zum Beispiel `nn.Module.__call__` → `forward`, erscheint das trotzdem als Aufrufkante.
+Die Wurzel des Projekts ist der nächste übergeordnete Ordner mit `pyproject.toml`, `setup.py`, `.git` oder `requirements.txt`; dort liegt auch `.pyvistrace/trace.db`. Mit `--root` lässt sie sich direkt angeben. `pyvistrace serve` muss dieselbe Wurzel bekommen: `pyvistrace run` nennt am Ende den passenden Befehl, und `pyvistrace run --serve` erledigt beides in einem Schritt. Aufgezeichnet wird nur Code innerhalb der Wurzel; Bibliotheken wie NumPy oder Torch laufen ungebremst. Ruft eine Bibliothek Projektcode zurück, zum Beispiel `nn.Module.__call__` → `forward`, erscheint das trotzdem als Aufrufkante.
 
 ## Die Oberfläche
 
@@ -90,7 +91,7 @@ Bedienung:
 
 Aufzeichnen kostet Zeit, wie viel hängt davon ab, wo das Programm seine Zeit verbringt. Gemessen auf einem Windows-Laptop mit Python 3.14:
 
-| Programm | ohne pygraph | mit Zeilenschritten | `--no-lines` |
+| Programm | ohne pyvistrace | mit Zeilenschritten | `--no-lines` |
 |---|---|---|---|
 | Bildbeispiel (`examples/image_pipeline`, viele kleine Python-Schleifen) | 0,02 s | 0,58 s | 0,12 s |
 | `fib(22)`, 57 000 winzige rekursive Aufrufe | 0,003 s | 1,15 s | 0,65 s |
@@ -124,9 +125,9 @@ pytest
 
 cd frontend
 npm install
-npm run dev      # Vite auf :5173, leitet /api an pygraph serve (:8765) weiter
+npm run dev      # Vite auf :5173, leitet /api an pyvistrace serve (:8765) weiter
 npm run lint     # React-Hook-Regeln (läuft auch in der CI)
-npm run build    # schreibt nach src/pygraph/web/static
+npm run build    # schreibt nach src/pyvistrace/web/static
 ```
 
 Die CI testet bei jedem Push Ubuntu (Python 3.10, 3.14) und Windows (3.12), dazu Torch/Pandas/PIL, Frontend und Wheel. Die volle Matrix mit macOS und allen Python-Versionen läuft montags und per "Run workflow" im Actions-Tab (macOS-Minuten zählen bei privaten Repos zehnfach).
@@ -134,7 +135,7 @@ Die CI testet bei jedem Push Ubuntu (Python 3.10, 3.14) und Windows (3.12), dazu
 Aufbau:
 
 ```
-src/pygraph/
+src/pyvistrace/
   analyzer/   Struktur, Kontrollflussgraph, statischer Aufrufgraph (ast)
   tracer/     Recorder + Backends (sys.monitoring / sys.settrace), Runner
   values/     Schnappschüsse aller Typen, Array-Rendering, PNG-Encoder
@@ -145,4 +146,14 @@ examples/     image_pipeline (NumPy), torch_cnn (PyTorch), edge_cases (Rekursion
               Exceptions, Generatoren, async, Threads, match, try/finally …)
 ```
 
-Das gebaute Frontend unter `src/pygraph/web/static` ist eingecheckt, damit `pip install git+…` ohne Node funktioniert. Nach Änderungen am Frontend also `npm run build` ausführen und das Ergebnis mit committen.
+Das gebaute Frontend unter `src/pyvistrace/web/static` ist eingecheckt, damit `pip install git+…` ohne Node funktioniert. Nach Änderungen am Frontend also `npm run build` ausführen und das Ergebnis mit committen.
+
+## Veröffentlichen auf PyPI
+
+Das Paket heißt auf PyPI `pyvistrace` (der Name `pygraph` ist dort vergeben). Veröffentlicht wird über GitHub Actions mit "Trusted Publishing", ohne gespeichertes Passwort:
+
+1. Einmalig auf https://pypi.org (und zum Testen auf https://test.pypi.org) unter "Publishing" einen Trusted Publisher anlegen: Projekt `pyvistrace`, Owner `mzbftd`, Repository `pygraph`, Workflow `publish.yml`, Environment `pypi` (bzw. `testpypi`).
+2. Probelauf: im Actions-Tab "Publish to PyPI" → "Run workflow" mit Ziel `testpypi`.
+3. Release: `version` in `pyproject.toml` und `src/pyvistrace/__init__.py` erhöhen, committen, auf GitHub ein Release mit Tag `v<version>` (z.B. `v0.1.0`) veröffentlichen. Der Workflow prüft, dass Tag und Version übereinstimmen, baut, prüft mit `twine` und lädt hoch.
+
+Lokal prüfen lässt sich ein Build mit `python -m build && python -m twine check dist/*`.

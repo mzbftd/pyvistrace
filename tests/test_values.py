@@ -3,7 +3,7 @@ import struct
 
 import pytest
 
-from pygraph.values import Serializer, fingerprint
+from pyvistrace.values import Serializer, fingerprint
 
 
 def snap(obj):
@@ -118,7 +118,7 @@ def test_ndarray_1d_series_and_nan():
 
 
 def test_render_selection():
-    from pygraph.values import arrays as A
+    from pyvistrace.values import arrays as A
     arr = np.random.default_rng(0).random((2, 3, 16, 16))
     png, w, h, info = A.render_selection(arr, "1,:,:,:", mode="rgb", channel_axis=0)
     assert info["mode"] == "rgb" and (w, h) == (16, 16)
@@ -157,7 +157,7 @@ def test_fingerprint_sees_attribute_and_slot_changes():
 
 
 def test_auto_colormap_needs_both_signs():
-    from pygraph.values.arrays import auto_cmap
+    from pyvistrace.values.arrays import auto_cmap
     assert auto_cmap(-1.0, 1.2) == "diverging"
     assert auto_cmap(-0.08, 1.07) == "viridis"   # noisy image
     assert auto_cmap(0.0, 5.0) == "viridis"
@@ -181,7 +181,7 @@ def test_namedtuple_fields():
 
 
 def test_raw_array_budget_per_snapshot():
-    from pygraph.values import Limits
+    from pyvistrace.values import Limits
     arrays = [np.zeros((512, 512)) + i for i in range(10)]  # 2 MB each
     s = Serializer(Limits(max_snapshot_bytes=5 * 2**20)).snapshot(arrays)
     with_data = [it for it in s.data["items"] if "data" in it]

@@ -2,7 +2,7 @@
 
 Tables
 ------
-runs    one row per ``pygraph run``
+runs    one row per ``pyvistrace run``
 calls   one row per function invocation (or generator resume)
 steps   executed lines inside a call, with the locals that changed
 values  deduplicated value snapshots (JSON), shared across runs
@@ -58,13 +58,13 @@ TRIVIAL_KINDS = {"none", "bool", "int", "float", "complex", "str", "bytes", "lea
 
 
 def ensure_dir(directory: Path) -> None:
-    """Create a pygraph data folder that git ignores: traces can be large and
+    """Create a pyvistrace data folder that git ignores: traces can be large and
     contain any value the program handled (tokens, personal data)."""
     directory.mkdir(parents=True, exist_ok=True)
     ignore = directory / ".gitignore"
-    if directory.name == ".pygraph" and not ignore.exists():
+    if directory.name in (".pyvistrace", ".pygraph") and not ignore.exists():
         try:
-            ignore.write_text("# created by pygraph: recordings stay out of version control\n*\n", encoding="utf-8")
+            ignore.write_text("# created by pyvistrace: recordings stay out of version control\n*\n", encoding="utf-8")
         except OSError:
             pass
 

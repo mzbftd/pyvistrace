@@ -509,10 +509,10 @@ export function FunctionView() {
     [detail],
   );
   // share of the width given to the source, dragged with the splitter and remembered
-  const [srcPct, setSrcPct] = useState(() => Number(localStorage.getItem("pygraph:srcPct")) || 46);
+  const [srcPct, setSrcPct] = useState(() => Number(localStorage.getItem("pyvistrace:srcPct")) || 46);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    localStorage.setItem("pygraph:srcPct", String(Math.round(srcPct)));
+    localStorage.setItem("pyvistrace:srcPct", String(Math.round(srcPct)));
   }, [srcPct]);
   const dragSource = (dx: number) => {
     const w = bodyRef.current?.clientWidth ?? 1000;

@@ -4,7 +4,7 @@ import struct
 
 import pytest
 
-from pygraph.values import Serializer
+from pyvistrace.values import Serializer
 
 
 def snap(obj):
@@ -60,7 +60,7 @@ def test_pil_palette_image_is_converted():
 
 def test_fingerprint_sees_dataframe_changes():
     pd = pytest.importorskip("pandas")
-    from pygraph.values import fingerprint
+    from pyvistrace.values import fingerprint
     df = pd.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]})
     before = fingerprint(df)
     df["c"] = df["a"] * 2          # new column

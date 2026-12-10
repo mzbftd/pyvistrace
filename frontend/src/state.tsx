@@ -97,7 +97,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [reloadKey]);
 
-  // notice runs recorded while the page is open (pygraph run in another terminal)
+  // notice runs recorded while the page is open (pyvistrace run in another terminal)
   useEffect(() => {
     const key = (r: Run[]) => r.map((x) => `${x.id}:${x.status}:${x.n_calls}`).join(",");
     const timer = setInterval(() => {

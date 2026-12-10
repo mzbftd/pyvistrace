@@ -1,14 +1,33 @@
 [build-system]
-requires = ["hatchling>=1.21"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "pygraph"
+name = "pyvistrace"
 version = "0.1.0"
 description = "Visualize Python projects down to the statement level, including the data flowing between functions."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "Proprietary" }
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "mzbftd" }]
+keywords = ["visualization", "tracing", "debugger", "call graph", "control flow", "numpy", "pytorch"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Web Environment",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Debuggers",
+    "Topic :: Software Development :: Testing",
+]
 dependencies = [
     "fastapi>=0.110",
     "uvicorn>=0.27",
@@ -25,16 +44,20 @@ dev = [
     "build>=1.0",
 ]
 
+[project.urls]
+Repository = "https://github.com/mzbftd/pygraph"
+Issues = "https://github.com/mzbftd/pygraph/issues"
+
 [project.scripts]
-pygraph = "pygraph.cli:main"
+pyvistrace = "pyvistrace.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/pygraph"]
-artifacts = ["src/pygraph/web/static/**"]
+packages = ["src/pyvistrace"]
+artifacts = ["src/pyvistrace/web/static/**"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/pygraph", "README.md", "pyproject.toml"]
-artifacts = ["src/pygraph/web/static/**"]
+include = ["src/pyvistrace", "README.md", "LICENSE", "pyproject.toml"]
+artifacts = ["src/pyvistrace/web/static/**"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

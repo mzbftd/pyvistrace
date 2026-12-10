@@ -1,6 +1,6 @@
 """Exercise the tracer with language features that are easy to get wrong.
 
-    pygraph run --serve examples/edge_cases/main.py
+    pyvistrace run --serve examples/edge_cases/main.py
 """
 
 import asyncio
@@ -180,7 +180,7 @@ def main():
     results["loop"] = long_loop(5000)
     import os
     import tempfile
-    log_path = os.path.join(tempfile.gettempdir(), "pygraph_edge_cases.log")
+    log_path = os.path.join(tempfile.gettempdir(), "pyvistrace_edge_cases.log")
     results["classify"] = classify([1, 50, "x", 3, 2.5], log_path)
 
     shared = {}

@@ -49,15 +49,15 @@ class State:
 
 def create_app(root: str | Path, db: str | Path) -> FastAPI:
     state = State(Path(root).resolve(), Path(db).resolve())
-    app = FastAPI(title="pygraph", version=__version__)
-    app.state.pygraph = state
+    app = FastAPI(title="pyvistrace", version=__version__)
+    app.state.pyvistrace = state
     # the project structure of a big code base is several MB of JSON
     app.add_middleware(GZipMiddleware, minimum_size=2048)
 
     def store_or_404() -> TraceStore:
         s = state.store
         if s is None:
-            raise HTTPException(404, "no recording yet: run `pygraph run <script.py>` first")
+            raise HTTPException(404, "no recording yet: run `pyvistrace run <script.py>` first")
         return s
 
     # -- structure -------------------------------------------------------------
@@ -246,7 +246,7 @@ def create_app(root: str | Path, db: str | Path) -> FastAPI:
         @app.get("/", include_in_schema=False)
         def missing_frontend():
             return HTMLResponse(
-                "<h1>pygraph</h1><p>The web UI is not built. Run <code>npm install && npm run build</code> "
+                "<h1>pyvistrace</h1><p>The web UI is not built. Run <code>npm install && npm run build</code> "
                 "in <code>frontend/</code>, or use the API under <a href='/docs'>/docs</a>.</p>")
 
     return app

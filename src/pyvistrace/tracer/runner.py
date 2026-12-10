@@ -16,7 +16,12 @@ from .recorder import Recorder, TraceLimits
 
 
 def default_db(root: str | os.PathLike) -> Path:
-    return Path(root).resolve() / ".pygraph" / "trace.db"
+    base = Path(root).resolve()
+    db = base / ".pyvistrace" / "trace.db"
+    legacy = base / ".pygraph" / "trace.db"  # recordings from before the rename
+    if not db.exists() and legacy.exists():
+        return legacy
+    return db
 
 
 def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, module: bool = False,
@@ -46,7 +51,7 @@ def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, 
     saved_modules = set(sys.modules)
     sys.argv = list(argv)
     # like plain python: sys.path[0] is the script's folder (or the current
-    # folder for -m) and replaces pygraph's own entry instead of adding to it
+    # folder for -m) and replaces pyvistrace's own entry instead of adding to it
     path_entry = os.getcwd() if module else str(Path(target).resolve().parent)
     saved_path0 = sys.path[0] if sys.path else None
     if sys.path:
@@ -56,7 +61,7 @@ def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, 
 
     status, error, exit_code = "ok", None, 0
     if not quiet:
-        print(f"[pygraph] tracing {target} (root: {root}, backend: {be.name})", file=sys.stderr)
+        print(f"[pyvistrace] tracing {target} (root: {root}, backend: {be.name})", file=sys.stderr)
     be.start()
     try:
         if module:
@@ -90,7 +95,7 @@ def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, 
     summary = {"run_id": run_id, "status": status, "error": error, "exit_code": exit_code,
                "db": str(db_path), "root": str(root), **stats}
     if not quiet:
-        print(f"[pygraph] run {run_id}: {status}, {stats['calls']} calls recorded -> {db_path}",
+        print(f"[pyvistrace] run {run_id}: {status}, {stats['calls']} calls recorded -> {db_path}",
               file=sys.stderr)
         if stats["skipped_calls"]:
             why = []
@@ -98,7 +103,7 @@ def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, 
                 why.append(f"{stats['skipped_depth']} deeper than --max-depth {stats['max_depth']}")
             if stats["saturated"]:
                 why.append(f"limit of {stats['max_calls']} calls (--max-calls) reached")
-            print(f"[pygraph] {stats['skipped_calls']} calls not recorded: {'; '.join(why)}", file=sys.stderr)
+            print(f"[pyvistrace] {stats['skipped_calls']} calls not recorded: {'; '.join(why)}", file=sys.stderr)
         if error and status == "error":
             print(error, file=sys.stderr)
         try:
@@ -107,12 +112,12 @@ def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, 
             shown = Path(root)
         shown_s = str(shown)
         if shown_s == ".":
-            serve_cmd = "pygraph serve"
+            serve_cmd = "pyvistrace serve"
         else:
-            serve_cmd = f"pygraph serve \"{shown_s}\"" if " " in shown_s else f"pygraph serve {shown_s}"
+            serve_cmd = f"pyvistrace serve \"{shown_s}\"" if " " in shown_s else f"pyvistrace serve {shown_s}"
         if db is not None:
             serve_cmd += f" --db \"{db_path}\""
-        print(f"[pygraph] view it with: {serve_cmd}", file=sys.stderr)
+        print(f"[pyvistrace] view it with: {serve_cmd}", file=sys.stderr)
     return summary
 
 
