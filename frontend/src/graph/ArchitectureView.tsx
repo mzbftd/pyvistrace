@@ -191,6 +191,7 @@ function ChainLegend({ chains, project, active, pinned, onHover, onPin }: {
 export function ArchitectureView() {
   const { project, focus, overview, runId, setFocus, select, selection } = useApp();
   const [positions, setPositions] = useState<Record<string, { x: number; y: number }> | null>(null);
+  const [sizes, setSizes] = useState<Record<string, { width: number; height: number }>>({});
   const [hoverChain, setHoverChain] = useState<number | null>(null);
   const [pinnedChain, setPinnedChain] = useState<number | null>(null);
   const { data: flows } = useAsync(() => (runId !== null && focus ? api.flows(runId, focus) : null), [runId, focus]);
@@ -245,6 +246,7 @@ export function ArchitectureView() {
       const lines = Math.ceil((sub * 6.6) / (width - 24)) || 1;
       return { id, width, height: 58 + 14 * Math.min(3, lines) };
     });
+    setSizes(Object.fromEntries(lnodes.map((n) => [n.id, { width: n.width, height: n.height }])));
     const unique = new Map<string, { source: string; target: string }>();
     for (const e of model.edges) unique.set(`${e.source}→${e.target}`, e);
     layout(lnodes, [...unique.values()].map((e, i) => ({ id: `e${i}`, ...e })), "RIGHT")
@@ -291,6 +293,9 @@ export function ArchitectureView() {
       id,
       type: "item",
       position: manual.place(id, positions[id]),
+      // sizes from the layout, so the minimap can draw boxes before measuring
+      initialWidth: sizes[id]?.width,
+      initialHeight: sizes[id]?.height,
       data: {
         node: project.nodes[id],
         ghost: model.ghosts.includes(id),

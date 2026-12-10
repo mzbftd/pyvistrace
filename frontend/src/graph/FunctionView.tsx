@@ -378,17 +378,16 @@ function StepBar({ steps, stepIdx, setStepIdx }: { steps: StepsResponse; stepIdx
       <span className="step-label">
         step {stepIdx + 1}/{n} · line {cur?.line}
       </span>
-      {kids.length > 0 && (
-        <span className="step-kids">
-          calls:{" "}
-          {kids.slice(0, 4).map((k) => (
-            <button key={k.id} className="link" onClick={() => project && openCall(k.id, resolveNode(project, k.node_id) ?? k.node_id)}>
-              {k.qualname}
-            </button>
-          ))}
-          {kids.length > 4 && <span className="muted"> +{kids.length - 4}</span>}
-        </span>
-      )}
+      {/* always rendered at a fixed width, so the buttons never move between steps */}
+      <span className="step-kids" title={kids.map((k) => k.qualname).join(", ")}>
+        {kids.length > 0 && "calls: "}
+        {kids.slice(0, 4).map((k) => (
+          <button key={k.id} className="link" onClick={() => project && openCall(k.id, resolveNode(project, k.node_id) ?? k.node_id)}>
+            {k.qualname}
+          </button>
+        ))}
+        {kids.length > 4 && <span className="muted"> +{kids.length - 4}</span>}
+      </span>
     </div>
   );
 }
