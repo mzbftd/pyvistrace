@@ -356,8 +356,10 @@ function SourcePane({ detail, steps, stepIdx, onLine, widthPct }: {
 /** Where "step out" landed: lets "into" skip calls of that line that already returned. */
 let resumePoint: { callId: number; step: number; doneSeq: number } = { callId: -1, step: -1, doneSeq: -1 };
 
-function StepBar({ call, steps, stepIdx, setStepIdx }: {
+function StepBar({ call, steps, stepIdx, setStepIdx, loops }: {
   call: Call; steps: StepsResponse; stepIdx: number; setStepIdx: (i: number) => void;
+  /** line ranges of the loops in this function, from the control-flow graph */
+  loops: { lineno: number; end_lineno: number }[];
 }) {
   const n = steps.steps.length;
   const cur = steps.steps[stepIdx];
@@ -390,9 +392,22 @@ function StepBar({ call, steps, stepIdx, setStepIdx }: {
   const out = () => {
     afterReturn(call).then(go);
   };
+  // innermost loop around the current line, and the first step after it
+  const line = steps.steps[stepIdx]?.line;
+  const loop = line === undefined ? undefined : loops
+    .filter((l) => l.lineno <= line && line <= l.end_lineno)
+    .sort((a, b) => (a.end_lineno - a.lineno) - (b.end_lineno - b.lineno))[0];
+  const loopExit = loop
+    ? steps.steps.findIndex((s, i) => i > stepIdx && (s.line < loop.lineno || s.line > loop.end_lineno))
+    : -1;
+  const untilLoopEnd = () => {
+    if (!loop) return;
+    if (loopExit >= 0) setStepIdx(loopExit);
+    else setStepIdx(n - 1); // the loop runs until the call ends (return/raise inside it)
+  };
 
-  const keys = useRef({ over, back, into, out });
-  keys.current = { over, back, into, out };
+  const keys = useRef({ over, back, into, out, untilLoopEnd });
+  keys.current = { over, back, into, out, untilLoopEnd };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
@@ -406,6 +421,7 @@ function StepBar({ call, steps, stepIdx, setStepIdx }: {
       else if (e.key === "ArrowLeft" || e.key === "p") k.back();
       else if (e.key === "i") k.into();
       else if (e.key === "o") k.out();
+      else if (e.key === "u") k.untilLoopEnd();
       else handled = false;
       if (handled) e.preventDefault();
     };
@@ -428,6 +444,13 @@ function StepBar({ call, steps, stepIdx, setStepIdx }: {
       </button>
       <button onClick={out} disabled={!hasCaller} title="step out: to the caller, after this call returns (o · Shift+F11)">
         ⤴ out
+      </button>
+      <button
+        onClick={untilLoopEnd}
+        disabled={!loop}
+        title={loop ? `to the end of the loop at line ${loop.lineno}: first line after it (u)` : "not inside a loop"}
+      >
+        ⤓ loop end
       </button>
       <span className="step-label">
         step {stepIdx + 1}/{n} · line {cur?.line}
@@ -452,6 +475,12 @@ export function FunctionView() {
   const callMatches = call !== null && detail !== null && (call.node_id === detail.id || call.node_id.startsWith(detail.id + "@"));
   const { data: steps } = useSteps(callMatches ? activeCall : null);
   const [showSource, setShowSource] = useState(true);
+  const loopRanges = useMemo(
+    () => (detail?.cfg?.nodes ?? [])
+      .filter((n) => n.kind === "loop" && n.lineno !== undefined)
+      .map((n) => ({ lineno: n.lineno!, end_lineno: n.end_lineno ?? n.lineno! })),
+    [detail],
+  );
   // share of the width given to the source, dragged with the splitter and remembered
   const [srcPct, setSrcPct] = useState(() => Number(localStorage.getItem("pygraph:srcPct")) || 46);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -493,7 +522,7 @@ export function FunctionView() {
           )}
         </span>
         {steps ? (
-          <StepBar call={call!} steps={steps} stepIdx={stepIdx} setStepIdx={setStepIdx} />
+          <StepBar call={call!} steps={steps} stepIdx={stepIdx} setStepIdx={setStepIdx} loops={loopRanges} />
         ) : (
           <span className="muted">Pick a recorded call below to step through it.</span>
         )}

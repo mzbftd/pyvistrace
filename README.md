@@ -66,6 +66,7 @@ Bedienung:
   | F11 | `i` | Step into: in den nächsten Aufruf, den die Zeile macht (nach "out" der übernächste) |
   | Shift+F11 | `o` | Step out: zurück in die aufrufende Funktion, nach Rückkehr dieses Aufrufs |
   | Shift+F10 | ← / `p` | Step back: eine Zeile zurück; vor der ersten Zeile zur aufrufenden Zeile |
+  | `u` | "⤓ loop end" | ans Ende der innersten Schleife: erste Zeile danach (wie `until` in gdb); bei verschachtelten Schleifen jeweils eine Ebene weiter |
 
   Da die Aufzeichnung komplett vorliegt, geht das in beide Richtungen. F11 nutzen manche Browser für den Vollbildmodus, dann `i` verwenden.
 - Das Suchfeld über der Aufrufliste findet Aufrufe nach Wert: `7`, `n=7`, `ValueError`, `float64[96`.
