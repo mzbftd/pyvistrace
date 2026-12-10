@@ -134,3 +134,45 @@ def test_identical_functions_in_different_files_keep_their_own_node(tmp_path):
     run(str(proj / "main.py"), [], root=proj, db=db, quiet=True)
     nodes = [r[2] for r in TraceStore(db).call_rows(1) if r[2].endswith(":get")]
     assert nodes == ["a:get", "b:get"]
+
+
+def test_script_sees_sys_path_like_plain_python(tmp_path, monkeypatch):
+    """sys.path[0] is the script's folder, replacing (not adding to) the entry
+    the launcher had, so modules next to the caller's cwd are not importable."""
+    from conftest import write_project
+    proj = write_project(tmp_path / "p", {"main.py": """
+        import sys
+        print("PATH0", sys.path[0])
+        try:
+            import only_in_cwd
+            print("IMPORTED")
+        except ImportError:
+            print("NOT_IMPORTED")
+    """})
+    elsewhere = tmp_path / "cwd"
+    elsewhere.mkdir()
+    (elsewhere / "only_in_cwd.py").write_text("X = 1\n", encoding="utf-8")
+    monkeypatch.chdir(elsewhere)
+    monkeypatch.setattr("sys.path", [str(elsewhere)] + [p for p in __import__("sys").path[1:]])
+    import io, contextlib
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        run(str(proj / "main.py"), [], root=proj, db=tmp_path / "t.db", quiet=True)
+    text = out.getvalue()
+    assert f"PATH0 {proj.resolve()}" in text
+    assert "NOT_IMPORTED" in text
+
+
+def test_run_module_mode(tmp_path, monkeypatch):
+    from conftest import write_project
+    proj = write_project(tmp_path / "m", {
+        "tool/__init__.py": "",
+        "tool/core.py": "def double(x):\n    return 2 * x\n",
+        "tool/__main__.py": "import sys\nfrom .core import double\nRESULT = double(int(sys.argv[1]))\n",
+    })
+    monkeypatch.chdir(proj)
+    db = tmp_path / "t.db"
+    summary = run("tool", ["21"], module=True, db=db, quiet=True)
+    assert summary["status"] == "ok", summary["error"]
+    (call,) = TraceStore(db).calls(summary["run_id"], node_id="tool.core:double")
+    assert call["args"][0]["value"]["repr"] == "21" and call["ret"]["repr"] == "42"

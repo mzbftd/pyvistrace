@@ -45,8 +45,14 @@ def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, 
     saved_argv = sys.argv[:]
     saved_modules = set(sys.modules)
     sys.argv = list(argv)
-    path_entry = str(root) if module else str(Path(target).resolve().parent)
-    sys.path.insert(0, path_entry)
+    # like plain python: sys.path[0] is the script's folder (or the current
+    # folder for -m) and replaces pygraph's own entry instead of adding to it
+    path_entry = os.getcwd() if module else str(Path(target).resolve().parent)
+    saved_path0 = sys.path[0] if sys.path else None
+    if sys.path:
+        sys.path[0] = path_entry
+    else:
+        sys.path.append(path_entry)
 
     status, error, exit_code = "ok", None, 0
     if not quiet:
@@ -73,8 +79,8 @@ def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, 
         be.stop()
         recorder.close_open_calls()
         sys.argv = saved_argv
-        if path_entry in sys.path:
-            sys.path.remove(path_entry)
+        if saved_path0 is not None and sys.path and sys.path[0] == path_entry:
+            sys.path[0] = saved_path0
         # forget modules the program imported so a later run re-imports them
         for name in [m for m in sys.modules if m not in saved_modules]:
             del sys.modules[name]
