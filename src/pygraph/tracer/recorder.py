@@ -84,6 +84,7 @@ class Recorder:
         self.n_calls = 0
         self.n_skipped = 0
         self.saturated = False
+        self.n_skipped_depth = 0  # calls deeper than max_depth
         self._include = [norm_path(p) for p in self.limits.include]
         self._exclude = [norm_path(p) for p in self.limits.exclude]
 
@@ -222,8 +223,12 @@ class Recorder:
         if self.busy():
             return True
         stack = self._stack()
-        if self.saturated or len(stack) >= self.limits.max_depth:
+        if self.saturated:
             self.n_skipped += 1
+            return True
+        if len(stack) >= self.limits.max_depth:
+            self.n_skipped += 1
+            self.n_skipped_depth += 1
             return True
         if self.n_calls >= self.limits.max_calls:
             self.saturated = True
@@ -352,5 +357,7 @@ class Recorder:
 
     def stats(self) -> dict:
         return {"calls": self.n_calls, "skipped_calls": self.n_skipped, "saturated": self.saturated,
+                "skipped_depth": self.n_skipped_depth, "max_depth": self.limits.max_depth,
+                "max_calls": self.limits.max_calls,
                 "traced_code_objects": sum(1 for v in self._codes.values() if v is not None)}
 

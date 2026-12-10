@@ -48,7 +48,17 @@ function TopBar() {
                 {run.status}
               </span>
             )}
-            {run?.stats?.saturated ? <span className="badge" title="max calls reached; later calls not recorded">truncated</span> : null}
+            {run && Number(run.stats?.skipped_calls ?? 0) > 0 ? (
+              <span
+                className="badge"
+                title={[
+                  run.stats.skipped_depth ? `${run.stats.skipped_depth} calls nested deeper than ${run.stats.max_depth} (--max-depth)` : "",
+                  run.stats.saturated ? `limit of ${run.stats.max_calls} calls reached (--max-calls)` : "",
+                ].filter(Boolean).join("; ")}
+              >
+                {Number(run.stats.skipped_calls).toLocaleString()} calls not recorded
+              </span>
+            ) : null}
           </>
         ) : (
           <span className="muted">no recording</span>

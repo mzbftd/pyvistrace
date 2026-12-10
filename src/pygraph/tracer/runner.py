@@ -82,6 +82,13 @@ def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, 
     if not quiet:
         print(f"[pygraph] run {run_id}: {status}, {stats['calls']} calls recorded -> {db_path}",
               file=sys.stderr)
+        if stats["skipped_calls"]:
+            why = []
+            if stats["skipped_depth"]:
+                why.append(f"{stats['skipped_depth']} deeper than --max-depth {stats['max_depth']}")
+            if stats["saturated"]:
+                why.append(f"limit of {stats['max_calls']} calls (--max-calls) reached")
+            print(f"[pygraph] {stats['skipped_calls']} calls not recorded: {'; '.join(why)}", file=sys.stderr)
         if error and status == "error":
             print(error, file=sys.stderr)
     return summary

@@ -35,6 +35,7 @@ def _cmd_run(ns) -> int:
     from .values import Limits
     limits = TraceLimits(
         max_calls=ns.max_calls, max_steps_per_call=ns.max_steps, max_line_hits=ns.max_line_hits,
+        max_depth=ns.max_depth,
         record_lines=not ns.no_lines, include=ns.include or [], exclude=ns.exclude or [],
     )
     vlimits = Limits(max_array_bytes=int(ns.max_array_mb * 2**20))
@@ -144,6 +145,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--include", action="append", help="additional path to trace (repeatable)")
     r.add_argument("--exclude", action="append", help="path inside the root not to trace (repeatable)")
     r.add_argument("--max-calls", type=int, default=200_000)
+    r.add_argument("--max-depth", type=int, default=400, help="deepest call nesting that is recorded")
     r.add_argument("--max-steps", type=int, default=2_000, help="recorded line steps per call")
     r.add_argument("--max-line-hits", type=int, default=50, help="recorded executions of one line per call")
     r.add_argument("--max-array-mb", type=float, default=16.0, help="raw array data kept for slicing")

@@ -73,6 +73,7 @@ Aufzeichnen kostet Zeit. Im mitgelieferten Bildbeispiel dauert ein Lauf mit Zeil
 | Option | Standard | Wirkung |
 |---|---|---|
 | `--max-calls` | 200 000 | maximale Zahl aufgezeichneter Aufrufe pro Lauf |
+| `--max-depth` | 400 | tiefste aufgezeichnete Verschachtelung (Rekursion) |
 | `--max-steps` | 2 000 | Zeilenschritte pro Aufruf |
 | `--max-line-hits` | 50 | Ausführungen derselben Zeile pro Aufruf (Schleifen) |
 | `--max-array-mb` | 16 | Arrays bis zu dieser Größe werden komplett für Schnitte gespeichert; größere nur als Statistik und Vorschau |
