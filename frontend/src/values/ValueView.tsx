@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { api, type ValueData, type ValueSummary } from "../api";
 import { useAsync } from "../hooks";
 import { shortType } from "../format";
@@ -24,8 +24,12 @@ export function ValueChip({ v }: { v: ValueSummary | ValueData | null }) {
 }
 
 /** Expandable row: name, chip; click to load the full snapshot. */
-export function ValueRow({ name, v, highlight, defaultOpen = false }: {
+export function ValueRow({ name, v, highlight, defaultOpen = false, action, children }: {
   name: string; v: ValueSummary | null; highlight?: boolean; defaultOpen?: boolean;
+  /** extra control at the right end of the row */
+  action?: ReactNode;
+  /** extra content below the row (e.g. a history) */
+  children?: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
@@ -34,7 +38,13 @@ export function ValueRow({ name, v, highlight, defaultOpen = false }: {
         <span className="caret">{v ? (open ? "▾" : "▸") : " "}</span>
         <span className="vname">{name}</span>
         <ValueChip v={v} />
+        {action && (
+          <span className="vrow-action" onClick={(e) => e.stopPropagation()}>
+            {action}
+          </span>
+        )}
       </div>
+      {children}
       {open && v && (
         <div className="vrow-body">
           <ValueById id={v.id} />

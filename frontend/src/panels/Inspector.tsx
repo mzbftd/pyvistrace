@@ -1,11 +1,12 @@
-import { useMemo } from "react";
-import { api, type Call } from "../api";
+import { useMemo, useState } from "react";
+import { api, type Call, type StepsResponse, type ValueSummary } from "../api";
 import { useApp } from "../state";
 import { childrenAtStep, localsAt, useAsync, useCall, useSteps } from "../hooks";
 import { KIND_ICON, KIND_LABEL, callLabel, displayName, fmtDuration, isFlowKind, resolveNode } from "../format";
 import { ValueById, ValueChip, ValueRow } from "../values/ValueView";
 import { chainColor, chainLetter } from "../graph/ArchitectureView";
 import { CallSummary } from "./CallPanel";
+import { LinePlot } from "../values/charts";
 
 function NodeLink({ id }: { id: string }) {
   const { project, setFocus, select } = useApp();
@@ -176,7 +177,7 @@ function CallInspector({ id }: { id: number }) {
           </h4>
           {locals.length === 0 && <div className="muted">none</div>}
           {locals.map((l) => (
-            <ValueRow key={l.name} name={l.name} v={l.value} highlight={l.changedAt === stepIdx} />
+            <LocalRow key={l.name} name={l.name} value={l.value} changed={l.changedAt === stepIdx} call={call} steps={steps} />
           ))}
           {kids.length > 0 && (
             <>
@@ -194,6 +195,63 @@ function CallInspector({ id }: { id: number }) {
         </>
       )}
       {(call.n_children ?? 0) > 0 && <ChildCalls call={call} />}
+    </div>
+  );
+}
+
+/** A local variable; its history over the call opens below it. */
+function LocalRow({ name, value, changed, call, steps }: {
+  name: string; value: ValueSummary | null; changed: boolean; call: Call; steps: StepsResponse;
+}) {
+  const [show, setShow] = useState(false);
+  return (
+    <ValueRow
+      name={name}
+      v={value}
+      highlight={changed}
+      action={
+        <button className={`mini${show ? " on" : ""}`} onClick={() => setShow(!show)} title="all values of this variable during the call">
+          history
+        </button>
+      }
+    >
+      {show && <VariableHistory name={name} call={call} steps={steps} />}
+    </ValueRow>
+  );
+}
+
+/** Every value a variable had during a call; numbers also as a line. */
+function VariableHistory({ name, call, steps }: { name: string; call: Call; steps: StepsResponse }) {
+  const { stepIdx, setStepIdx } = useApp();
+  const entries: { step: number; line: number | null; value: ValueSummary | null }[] = [];
+  const arg = call.args.find((a) => a.name === name);
+  if (arg) entries.push({ step: -1, line: null, value: arg.value });
+  steps.steps.forEach((s, i) => {
+    for (const ch of s.changes) if (ch.name === name) entries.push({ step: i, line: s.line, value: ch.value });
+  });
+  const numbers = entries.map((e) =>
+    e.value && (e.value.kind === "int" || e.value.kind === "float") ? Number(e.value.repr) : NaN,
+  );
+  const numeric = entries.length > 1 && numbers.every((n) => Number.isFinite(n));
+  return (
+    <div className="var-history">
+      <div className="muted">
+        {entries.length} value{entries.length === 1 ? "" : "s"} during this call{call.truncated ? " (recording was limited for long loops)" : ""}
+      </div>
+      {numeric && <LinePlot values={numbers} xStep={1} title={`${name} at each change`} />}
+      <div className="var-history-list">
+        {entries.map((e, i) => (
+          <div
+            key={i}
+            className={`var-history-row${e.step === stepIdx ? " on" : ""}`}
+            onClick={() => e.step >= 0 && setStepIdx(e.step)}
+            title={e.step >= 0 ? "go to this step" : "argument value"}
+          >
+            <span className="muted">{e.step >= 0 ? `step ${e.step + 1} · line ${e.line}` : "argument"}</span>
+            <ValueChip v={e.value} />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

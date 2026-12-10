@@ -292,3 +292,14 @@ details > summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .view-toggle button:first-child { border-radius: 5px 0 0 5px; }
 .view-toggle button:last-child { border-radius: 0 5px 5px 0; }
 
+
+/* variable history */
+.vrow-action { margin-left: auto; padding-left: 6px; flex-shrink: 0; }
+button.mini { padding: 0 6px; font-size: 10.5px; line-height: 16px; opacity: 0.55; }
+.vrow:hover button.mini, button.mini.on { opacity: 1; }
+.var-history { margin: 2px 0 8px 20px; padding: 4px 8px; border-left: 2px solid var(--accent); background: #14171d; border-radius: 0 4px 4px 0; }
+.var-history-list { max-height: 240px; overflow: auto; }
+.var-history-row { display: flex; gap: 8px; align-items: baseline; padding: 1px 4px; cursor: pointer; border-radius: 3px; }
+.var-history-row:hover { background: #1f232b; }
+.var-history-row.on { background: var(--accent-soft); }
+.var-history-row .muted { flex-shrink: 0; width: 120px; font-size: 11px; }

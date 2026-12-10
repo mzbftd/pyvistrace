@@ -54,11 +54,14 @@ export function Histogram({ edges, counts, title = "Distribution of values" }: {
 /** 1-D values as a line, with crosshair read-out. */
 export function LinePlot({ values, xStep, title = "Values by index" }: { values: (number | null)[]; xStep: number; title?: string }) {
   const [hover, setHover] = useState<number | null>(null);
-  const H = 110, top = 8, bottom = 18, left = 0;
+  const H = 110, top = 8, bottom = 18;
   const finite = values.filter((v): v is number => v !== null);
   if (!finite.length) return null;
   let lo = Math.min(...finite), hi = Math.max(...finite);
   if (lo === hi) { lo -= 1; hi += 1; }
+  // value labels sit in a left margin, never on top of the line
+  const hiLabel = fmtNum(hi, 3), loLabel = fmtNum(lo, 3);
+  const left = Math.max(hiLabel.length, loLabel.length) * 6 + 8;
   const plotH = H - top - bottom;
   const n = values.length;
   const xs = (i: number) => left + (n === 1 ? W / 2 : (i / (n - 1)) * (W - left));
@@ -73,8 +76,8 @@ export function LinePlot({ values, xStep, title = "Values by index" }: { values:
   const zeroY = lo < 0 && hi > 0 ? ys(0) : null;
   const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const fx = (e.clientX - rect.left) / rect.width;
-    setHover(Math.max(0, Math.min(n - 1, Math.round(fx * (n - 1)))));
+    const fx = ((e.clientX - rect.left) / rect.width) * W;
+    setHover(Math.max(0, Math.min(n - 1, Math.round(((fx - left) / (W - left)) * (n - 1)))));
   };
   const hv = hover !== null ? values[hover] : null;
   return (
@@ -82,8 +85,8 @@ export function LinePlot({ values, xStep, title = "Values by index" }: { values:
       <figcaption>{title}</figcaption>
       <div className="chart-box">
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
-          {zeroY !== null && <line x1={0} x2={W} y1={zeroY} y2={zeroY} className="grid" />}
-          <line x1={0} x2={W} y1={top + plotH} y2={top + plotH} className="axis" />
+          {zeroY !== null && <line x1={left} x2={W} y1={zeroY} y2={zeroY} className="grid" />}
+          <line x1={left} x2={W} y1={top + plotH} y2={top + plotH} className="axis" />
           <path d={d} fill="none" stroke={SERIES} strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
           {hover !== null && (
             <>
@@ -91,13 +94,13 @@ export function LinePlot({ values, xStep, title = "Values by index" }: { values:
               {hv !== null && <circle cx={xs(hover)} cy={ys(hv)} r={4} fill={SERIES} stroke="#16181d" strokeWidth={2} />}
             </>
           )}
-          <text x={0} y={H - 4} className="tick">0</text>
+          <text x={left} y={H - 4} className="tick">0</text>
           <text x={W} y={H - 4} className="tick" textAnchor="end">{Math.round((n - 1) * xStep).toLocaleString()}</text>
-          <text x={W - 2} y={top + 9} className="tick" textAnchor="end">{fmtNum(hi, 3)}</text>
-          <text x={W - 2} y={top + plotH - 3} className="tick" textAnchor="end">{fmtNum(lo, 3)}</text>
+          <text x={left - 5} y={top + 7} className="tick" textAnchor="end">{hiLabel}</text>
+          <text x={left - 5} y={top + plotH} className="tick" textAnchor="end">{loLabel}</text>
         </svg>
         {hover !== null && (
-          <div className="tooltip" style={{ left: `${(hover / Math.max(1, n - 1)) * 100}%` }}>
+          <div className="tooltip" style={{ left: `${(xs(hover) / W) * 100}%` }}>
             [{Math.round(hover * xStep).toLocaleString()}] <b>{hv === null ? "NaN" : fmtNum(hv, 5)}</b>
           </div>
         )}
