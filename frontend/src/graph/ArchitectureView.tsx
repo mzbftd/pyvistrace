@@ -8,6 +8,7 @@ import { useApp } from "../state";
 import { useAsync } from "../hooks";
 import { KIND_ICON, KIND_LABEL, ancestry, displayName, fmtDuration, isFlowKind, resolveNode } from "../format";
 import { layout, textWidth } from "./layout";
+import { ResetLayoutButton, useManualLayout } from "./manualLayout";
 
 /**
  * Chain colours. Only three hues stay distinguishable for every pair on a
@@ -193,6 +194,7 @@ export function ArchitectureView() {
   const [hoverChain, setHoverChain] = useState<number | null>(null);
   const [pinnedChain, setPinnedChain] = useState<number | null>(null);
   const { data: flows } = useAsync(() => (runId !== null && focus ? api.flows(runId, focus) : null), [runId, focus]);
+  const manual = useManualLayout(project && focus ? `arch|${project.root}|${focus}` : null);
 
   useEffect(() => {
     setPinnedChain(null);
@@ -288,7 +290,7 @@ export function ArchitectureView() {
     return {
       id,
       type: "item",
-      position: positions[id] ?? { x: 0, y: 0 },
+      position: manual.place(id, positions[id]),
       data: {
         node: project.nodes[id],
         ghost: model.ghosts.includes(id),
@@ -350,6 +352,8 @@ export function ArchitectureView() {
         fitViewOptions={{ padding: 0.15, maxZoom: 1.2 }}
         minZoom={0.05}
         nodesConnectable={false}
+        onNodesChange={manual.onNodesChange}
+        onNodeDragStop={manual.onNodeDragStop}
         onNodeClick={(_, n) => select({ type: "node", id: n.id })}
         onNodeDoubleClick={(_, n) => {
           const pn = project.nodes[n.id];
@@ -379,6 +383,7 @@ export function ArchitectureView() {
       >
         <Background color="#2a2e36" gap={22} />
         <Controls showInteractive={false} />
+        <ResetLayoutButton visible={manual.hasManual} reset={manual.reset} />
         <MiniMap
           pannable
           zoomable

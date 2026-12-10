@@ -7,6 +7,7 @@ import { api, type CfgNode, type NodeDetail, type StepsResponse } from "../api";
 import { useApp } from "../state";
 import { childrenAtStep, useAsync, useCall, useSteps } from "../hooks";
 import { layout, textWidth } from "./layout";
+import { ResetLayoutButton, useManualLayout } from "./manualLayout";
 import { resolveNode } from "../format";
 
 const EDGE_COLOR: Record<string, string> = {
@@ -70,6 +71,8 @@ function stepNodeId(detail: NodeDetail, line: number | undefined): string | null
 function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: StepsResponse | null; stepIdx: number }) {
   const [pos, setPos] = useState<Record<string, { x: number; y: number }> | null>(null);
   const { setCenter, getZoom } = useReactFlow();
+  const { project } = useApp();
+  const manual = useManualLayout(project ? `cfg|${project.root}|${detail.id}` : null);
   const cfg = detail.cfg!;
 
   useEffect(() => {
@@ -101,19 +104,20 @@ function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: Steps
   useEffect(() => {
     if (!pos || !activeId || lastCentered.current === activeId) return;
     lastCentered.current = activeId;
-    const p = pos[activeId];
+    const p = manual.place(activeId, pos[activeId]);
     const n = cfg.nodes.find((x) => x.id === activeId);
     if (p && n) {
       const sz = nodeSize(n);
       setCenter(p.x + sz.width / 2, p.y + sz.height / 2, { zoom: Math.max(getZoom(), 0.8), duration: 250 });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, pos, cfg, setCenter, getZoom]);
 
   if (!pos) return <div className="center-msg">Laying out…</div>;
   const nodes: Node<StmtData>[] = cfg.nodes.map((n) => ({
     id: n.id,
     type: "stmt",
-    position: pos[n.id] ?? { x: 0, y: 0 },
+    position: manual.place(n.id, pos[n.id]),
     data: {
       cfg: n,
       hits: n.lineno !== undefined ? hitsByLine[String(n.lineno)] ?? 0 : 0,
@@ -138,19 +142,24 @@ function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: Steps
     };
   });
   return (
-    <ReactFlow
-      nodes={nodes}
-      edges={edges}
-      nodeTypes={nodeTypes}
-      fitView
-      fitViewOptions={{ padding: 0.1, maxZoom: 1 }}
-      minZoom={0.05}
-      nodesConnectable={false}
-      proOptions={{ hideAttribution: true }}
-    >
-      <Background color="#2a2e36" gap={22} />
-      <Controls showInteractive={false} />
-    </ReactFlow>
+    <div className="arch-wrap">
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        fitView
+        fitViewOptions={{ padding: 0.1, maxZoom: 1 }}
+        minZoom={0.05}
+        nodesConnectable={false}
+        onNodesChange={manual.onNodesChange}
+        onNodeDragStop={manual.onNodeDragStop}
+        proOptions={{ hideAttribution: true }}
+      >
+        <Background color="#2a2e36" gap={22} />
+        <Controls showInteractive={false} />
+        <ResetLayoutButton visible={manual.hasManual} reset={manual.reset} />
+      </ReactFlow>
+    </div>
   );
 }
 
