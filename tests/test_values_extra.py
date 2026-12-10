@@ -56,3 +56,19 @@ def test_pil_palette_image_is_converted():
     img = Image.new("P", (10, 10))
     d = snap(img).data
     assert d["kind"] == "image" and d["mode"] == "P"
+
+
+def test_fingerprint_sees_dataframe_changes():
+    pd = pytest.importorskip("pandas")
+    from pygraph.values import fingerprint
+    df = pd.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]})
+    before = fingerprint(df)
+    df["c"] = df["a"] * 2          # new column
+    after_col = fingerprint(df)
+    assert after_col != before
+    df.loc[0, "a"] = 99.0          # in-place edit
+    assert fingerprint(df) != after_col
+    s = pd.Series([1, 2, 3])
+    before = fingerprint(s)
+    s.iloc[1] = 7
+    assert fingerprint(s) != before

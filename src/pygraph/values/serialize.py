@@ -501,6 +501,10 @@ def fingerprint(obj, depth: int = 1):
             return (oid, tuple(obj.shape), obj._version)
         except Exception:
             return (oid,)
+    if (t.__module__ or "").startswith("pandas"):
+        fp = _pandas_fingerprint(obj, np)
+        if fp is not None:
+            return (oid, fp)
     if depth < 0:
         return (oid,)
     attrs = []
@@ -516,6 +520,26 @@ def fingerprint(obj, depth: int = 1):
         except AttributeError:
             attrs.append((name, None))  # slot not set yet
     return (oid, t, tuple(attrs))
+
+def _pandas_fingerprint(obj, np):
+    """Shape, labels and data checksums: catches added columns and in-place edits,
+    which sit too deep inside a DataFrame for the generic attribute check."""
+    pd = _module_loaded("pandas")
+    if pd is None or np is None:
+        return None
+    try:
+        if isinstance(obj, pd.DataFrame):
+            cols = tuple(map(str, obj.columns[:64]))
+            sums = tuple(_array_checksum(np.asarray(b.values), np, full=False) for b in obj._mgr.blocks[:32])
+            return ("df", obj.shape, cols, sums)
+        if isinstance(obj, pd.Series):
+            vals = obj.to_numpy()
+            return ("s", len(obj), str(obj.dtype), _array_checksum(vals, np, full=False)
+                    if vals.dtype.kind != "O" else tuple(map(id, vals[:16])))
+    except Exception:
+        return None
+    return None
+
 
 def _array_checksum(arr, np, full: bool = True) -> int:
     import zlib
