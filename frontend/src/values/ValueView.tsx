@@ -79,8 +79,8 @@ function ValueUses({ id }: { id: number }) {
   return (
     <div className="value-uses">
       <div className="muted">
-        Where this value goes: every place the same value appears, in time order ({data.items.length}
-        {data.truncated ? "+" : ""}). Click to open.
+        Where this value goes: {data.items.length}
+        {data.truncated ? "+" : ""} places with the same value, in time order. Click one to open it.
       </div>
       {data.items.map((u, i) => (
         <div
