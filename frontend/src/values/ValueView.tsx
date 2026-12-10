@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { api, type ValueData, type ValueSummary } from "../api";
 import { useAsync } from "../hooks";
-import { shortType } from "../format";
+import { callLabel, resolveNode, shortType } from "../format";
+import { useApp } from "../state";
 import { ArrayView } from "./ArrayView";
 import { Histogram, LinePlot } from "./charts";
 
@@ -54,11 +55,49 @@ export function ValueRow({ name, v, highlight, defaultOpen = false, action, chil
   );
 }
 
+const TRIVIAL = new Set(["none", "bool", "int", "float", "complex", "str", "bytes", "leaf", "function", "class", "module"]);
+
 export function ValueById({ id }: { id: number }) {
   const { data, error } = useAsync(() => api.value(id), [id]);
   if (error) return <div className="error">{error}</div>;
   if (!data) return <div className="muted">loading…</div>;
-  return <ValueBody data={data} depth={0} />;
+  return (
+    <>
+      <ValueBody data={data} depth={0} />
+      {!TRIVIAL.has(data.kind) && <ValueUses id={id} />}
+    </>
+  );
+}
+
+const ROLE_LABEL: Record<string, string> = { arg: "argument", ret: "returned by", exc: "raised by", local: "local in" };
+
+/** Where the same value (same content) shows up in the run: follows data between calls. */
+function ValueUses({ id }: { id: number }) {
+  const { runId, project, openCall, setStepIdx } = useApp();
+  const { data } = useAsync(() => (runId === null ? null : api.valueUses(id, runId)), [id, runId]);
+  if (!data || !project || data.items.length < 2) return null; // only interesting if it travels
+  return (
+    <div className="value-uses">
+      <div className="muted">This value also appears in ({data.items.length}{data.truncated ? "+" : ""}), in order:</div>
+      {data.items.map((u, i) => (
+        <div
+          key={i}
+          className="value-use"
+          onClick={() => {
+            openCall(u.call_id, resolveNode(project, u.node_id) ?? u.node_id);
+            if (u.step !== null) setStepIdx(u.step);
+          }}
+          title="open this call"
+        >
+          <span className={`use-role role-${u.role}`}>{ROLE_LABEL[u.role]}</span>
+          <span className="call-fn">{callLabel(project, u)}</span>
+          {u.name && <span className="vname">{u.role === "arg" ? `(${u.name}=…)` : u.name}</span>}
+          {u.step !== null && <span className="muted">step {u.step + 1}</span>}
+          <span className="muted">#{u.call_id}</span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function Nested({ name, data, depth }: { name: string; data: ValueData; depth: number }) {

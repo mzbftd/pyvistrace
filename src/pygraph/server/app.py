@@ -163,6 +163,12 @@ def create_app(root: str | Path, db: str | Path) -> FastAPI:
             raise HTTPException(404, "unknown value")
         return v
 
+    @app.get("/api/values/{value_id}/uses")
+    def value_uses(value_id: int, run: int, limit: int = Query(100, le=1000)):
+        """Where this value (same content) occurs in a run: arguments, return
+        values, exceptions and locals of calls. Shows data moving between calls."""
+        return store_or_404().value_uses(value_id, run, limit)
+
     def load_array(blob_id: int):
         """Decoded arrays are cached; slicing a big tensor repeatedly stays fast."""
         try:

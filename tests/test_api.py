@@ -70,3 +70,34 @@ def test_array_render(tmp_path):
     assert r.status_code == 200 and r.content[:4] == b"\x89PNG"
     cells = c.get(f"/api/arrays/{data_blob}/cells", params={"sel": "0,0,:,:"}).json()
     assert cells["shape"] == [8, 8] and cells["values"][9] == 9.0
+
+
+def test_value_uses_follow_data_between_calls(tmp_path):
+    np = pytest.importorskip("numpy")
+    from conftest import write_project
+    proj = write_project(tmp_path / "flow", {"main.py": """
+        import numpy as np
+
+        def make():
+            return np.arange(12.0).reshape(3, 4)
+
+        def consume(a):
+            b = a * 2
+            return b.sum()
+
+        consume(make())
+    """})
+    db = tmp_path / "t.db"
+    run(str(proj / "main.py"), [], root=proj, db=db, quiet=True)
+    c = TestClient(create_app(proj, db))
+    (mk,) = c.get("/api/runs/1/calls", params={"node": "main:make"}).json()["items"]
+    uses = c.get(f"/api/values/{mk['ret']['id']}/uses", params={"run": 1}).json()["items"]
+    roles = [(u["node_id"], u["role"], u["name"]) for u in uses]
+    # returned by make(), then passed into consume() as `a`
+    assert ("main:make", "ret", None) in roles
+    assert ("main:consume", "arg", "a") in roles
+    # in the order the value appeared: returned first, then passed on
+    assert roles.index(("main:make", "ret", None)) < roles.index(("main:consume", "arg", "a"))
+    # trivial values are not indexed
+    (cons,) = c.get("/api/runs/1/calls", params={"node": "main:consume"}).json()["items"]
+    assert c.get(f"/api/values/{cons['ret']['id']}/uses", params={"run": 1}).json()["items"] == []

@@ -336,7 +336,7 @@ class Recorder:
             row["exc"] = self._snap(value)
         self.writer.add_call(row)
         if act.steps:
-            self.writer.add_steps(act.call_id, act.steps)
+            self.writer.add_steps(act.call_id, act.steps, row["seq_end"])
 
     def _pop(self, frame) -> _Active | None:
         stack = getattr(self._tls, "stack", None)

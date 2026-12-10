@@ -165,6 +165,17 @@ export interface ValueData {
   [key: string]: any; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
+export interface ValueUse {
+  call_id: number;
+  role: "arg" | "ret" | "exc" | "local";
+  name: string | null;
+  step: number | null;
+  node_id: string;
+  qualname: string;
+  seq_start: number;
+  file: string;
+}
+
 export interface RenderInfo {
   mode: string;
   view?: string;
@@ -229,6 +240,8 @@ export const api = {
     }
     return p;
   },
+  valueUses: (id: number, run: number) =>
+    get<{ items: ValueUse[]; truncated: boolean }>(`/api/values/${id}/uses${q({ run })}`),
   blobUrl: (id: number) => `/api/blobs/${id}`,
   async render(blob: number, sel: string, mode: string, cmap: string, channelAxis?: number | null) {
     const r = await fetch(`/api/arrays/${blob}/render${q({ sel, mode, cmap, channel_axis: channelAxis })}`);

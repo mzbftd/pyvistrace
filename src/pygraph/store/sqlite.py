@@ -45,7 +45,16 @@ CREATE TABLE IF NOT EXISTS "values" (
 CREATE TABLE IF NOT EXISTS blobs (
     id INTEGER PRIMARY KEY, hash TEXT UNIQUE, mime TEXT, data BLOB
 );
+-- where a (non-trivial) value occurs: role arg / ret / exc / local (step = step index);
+-- seq orders occurrences in time (call start for args, call end for results)
+CREATE TABLE IF NOT EXISTS uses (
+    value_id INTEGER, run_id INTEGER, call_id INTEGER, role TEXT, name TEXT, step INTEGER, seq INTEGER
+);
+CREATE INDEX IF NOT EXISTS uses_value ON uses(value_id, run_id);
 """
+
+# values too common or too small to be worth tracing through the program
+TRIVIAL_KINDS = {"none", "bool", "int", "float", "complex", "str", "bytes", "leaf", "function", "class", "module"}
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
@@ -69,6 +78,8 @@ class TraceWriter:
         self._steps: list[tuple] = []
         self._values: list[tuple] = []
         self._blobs: list[tuple] = []
+        self._uses: list[tuple] = []
+        self._trivial: set[int] = set()  # value ids of TRIVIAL_KINDS
         cur = self.conn.cursor()
         self._next_value = (cur.execute('SELECT MAX(id) FROM "values"').fetchone()[0] or 0) + 1
         self._next_blob = (cur.execute("SELECT MAX(id) FROM blobs").fetchone()[0] or 0) + 1
@@ -124,9 +135,11 @@ class TraceWriter:
             vid = self._value_ids.get(h)
             if vid is not None:
                 return vid
-            row = self.conn.execute('SELECT id FROM "values" WHERE hash=?', (h,)).fetchone()
+            row = self.conn.execute('SELECT id, kind FROM "values" WHERE hash=?', (h,)).fetchone()
             if row:
                 self._value_ids[h] = row[0]
+                if row[1] in TRIVIAL_KINDS:
+                    self._trivial.add(row[0])
                 return row[0]
             vid = self._next_value
             self._next_value += 1
@@ -134,6 +147,8 @@ class TraceWriter:
             self._values.append((vid, h, data.get("kind"), data.get("type"), data.get("repr"),
                                  json.dumps(data, default=str)))
             self._value_ids[h] = vid
+            if data.get("kind") in TRIVIAL_KINDS:
+                self._trivial.add(vid)
             self._maybe_flush()
             return vid
 
@@ -146,17 +161,32 @@ class TraceWriter:
                 row.get("seq_start"), row.get("seq_end"), row.get("t_start"), row.get("t_end"),
                 json.dumps(row.get("args") or []), row.get("ret"), row.get("exc"),
                 row.get("yielded"), row.get("n_steps", 0), int(bool(row.get("truncated")))))
+            cid, rid, trivial = row["id"], self.run_id, self._trivial
+            for name, vid in row.get("args") or []:
+                if vid is not None and vid not in trivial:
+                    self._uses.append((vid, rid, cid, "arg", name, None, row.get("seq_start")))
+            for role in ("ret", "exc"):
+                vid = row.get(role)
+                if vid is not None and vid not in trivial:
+                    self._uses.append((vid, rid, cid, role, None, None, row.get("seq_end")))
             self._maybe_flush()
 
-    def add_steps(self, call_id: int, steps: list[tuple[int, int, list]]) -> None:
-        """steps: (line, seq, changes [[name, value_id], ...])"""
+    def add_steps(self, call_id: int, steps: list[tuple[int, int, list]], end_seq: int | None = None) -> None:
+        """steps: (line, seq, changes [[name, value_id], ...]); end_seq: the call's end."""
         with self.lock:
+            trivial = self._trivial
             for idx, (line, seq, changes) in enumerate(steps):
                 self._steps.append((call_id, idx, line, seq, json.dumps(changes) if changes else None))
+                # a line's changes exist once it has run: when the next step starts
+                done = steps[idx + 1][1] if idx + 1 < len(steps) else (end_seq if end_seq is not None else seq)
+                for name, vid in changes or ():
+                    if vid is not None and vid not in trivial:
+                        self._uses.append((vid, self.run_id, call_id, "local", name, idx, done))
             self._maybe_flush()
 
     def _maybe_flush(self) -> None:
-        if (len(self._calls) + len(self._steps) + len(self._values)) >= self.FLUSH_ROWS or len(self._blobs) >= 50:
+        if (len(self._calls) + len(self._steps) + len(self._values) + len(self._uses)) >= self.FLUSH_ROWS \
+                or len(self._blobs) >= 50:
             self.flush()
 
     def flush(self) -> None:
@@ -175,6 +205,9 @@ class TraceWriter:
             if self._steps:
                 c.executemany("INSERT OR REPLACE INTO steps VALUES (?,?,?,?,?)", self._steps)
                 self._steps.clear()
+            if self._uses:
+                c.executemany("INSERT INTO uses VALUES (?,?,?,?,?,?,?)", self._uses)
+                self._uses.clear()
             c.commit()
 
     def close(self) -> None:
@@ -241,6 +274,7 @@ class TraceStore:
             for rid in run_ids:
                 c.execute("DELETE FROM steps WHERE call_id IN (SELECT id FROM calls WHERE run_id=?)", (rid,))
                 c.execute("DELETE FROM calls WHERE run_id=?", (rid,))
+                c.execute("DELETE FROM uses WHERE run_id=?", (rid,))
                 c.execute("DELETE FROM runs WHERE id=?", (rid,))
             # values still referenced by calls (args/ret/exc) or steps (changes)
             used: set[int] = set()
@@ -412,6 +446,14 @@ class TraceStore:
         d = json.loads(r["data"])
         d["id"] = r["id"]
         return d
+
+    def value_uses(self, value_id: int, run_id: int, limit: int = 100) -> dict:
+        """Calls in which this value occurs, in execution order."""
+        rows = self._all(
+            "SELECT u.call_id, u.role, u.name, u.step, c.node_id, c.qualname, c.seq_start, c.file "
+            "FROM uses u JOIN calls c ON c.id = u.call_id WHERE u.value_id=? AND u.run_id=? "
+            "ORDER BY u.seq LIMIT ?", (value_id, run_id, limit + 1))
+        return {"items": rows[:limit], "truncated": len(rows) > limit}
 
     def blob(self, blob_id: int) -> tuple[str, bytes] | None:
         r = self._one("SELECT mime, data FROM blobs WHERE id=?", (blob_id,))
