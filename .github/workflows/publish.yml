@@ -2,9 +2,10 @@ name: Publish to PyPI
 
 # Runs when a GitHub release is published (tag e.g. v0.1.0).
 # Uses PyPI "Trusted Publishing": no token is stored in the repository.
-# One-time setup on pypi.org: add a trusted publisher for project "pyvistrace"
-# with owner "mzbftd", repository "pygraph", workflow "publish.yml",
-# environment "pypi".
+# One-time setup on pypi.org and test.pypi.org (Publishing -> add a pending
+# publisher, GitHub): project "pyvistrace", owner "mzbftd", repository
+# "pygraph", workflow "publish.yml", environment left empty.
+# (GitHub environments are not used: private repos on the free plan lack them.)
 on:
   release:
     types: [published]
@@ -44,7 +45,6 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'testpypi'
     needs: build
     runs-on: ubuntu-latest
-    environment: testpypi
     permissions:
       id-token: write
     steps:
@@ -60,7 +60,6 @@ jobs:
     if: github.event_name == 'release' || github.event.inputs.target == 'pypi'
     needs: build
     runs-on: ubuntu-latest
-    environment: pypi
     permissions:
       id-token: write
     steps:

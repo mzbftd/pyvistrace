@@ -1,123 +1,119 @@
 # pyvistrace
 
-Stellt Python-Projekte grafisch in einer Weboberfläche dar, von Paketen und Modulen bis hinunter zu einzelnen Anweisungen. Dazu zeigt es die echten Daten, die zwischen Funktionen fließen: was in einen Aufruf hineingeht, was herauskommt und wie sich jede Variable Zeile für Zeile ändert. NumPy-Arrays und PyTorch-Tensoren erscheinen als Bilder, mit Statistik, Histogramm und frei wählbaren Schnitten durch beliebig viele Dimensionen.
+English · [Deutsch](README.de.md)
 
-Läuft auf Windows, macOS und Linux mit Python 3.10 bis 3.14.
+pyvistrace shows a Python project as interactive graphs in your browser, from packages and modules down to single statements, together with the real data that flows through it: what goes into a call, what comes out, and how every variable changes line by line. NumPy arrays and PyTorch tensors are shown as images, with statistics, histograms and slices through any number of dimensions. You can step through the recording like a debugger, forwards and backwards.
 
-## Installation
+Runs on Windows, macOS and Linux with Python 3.10 to 3.14.
 
-```bash
-pip install pyvistrace                                   # sobald auf PyPI veröffentlicht
-pip install git+https://github.com/mzbftd/pygraph.git   # aktueller Stand aus dem Repo
-```
-
-Für die Entwicklung im geklonten Repo:
+## Install
 
 ```bash
-pip install -e ".[dev]"
+pip install pyvistrace
 ```
 
-Die Weboberfläche liegt fertig gebaut im Paket. Node.js braucht man nur, um das Frontend zu ändern.
+The web UI ships prebuilt in the package; Node.js is only needed to work on the frontend.
 
-## Benutzung
+## Use
 
 ```bash
-# 1. Programm unter Aufzeichnung ausführen (Argumente gehen an das Skript)
-pyvistrace run mein_projekt/main.py --epochs 3
-pyvistrace run -m mein_paket.cli         # oder als Modul
+# 1. run your program under recording (arguments go to the script)
+pyvistrace run my_project/main.py --epochs 3
+pyvistrace run -m my_package.cli         # or as a module
 
-# 2. Oberfläche öffnen
-pyvistrace serve mein_projekt            # öffnet http://127.0.0.1:8765
+# 2. open the UI
+pyvistrace serve my_project              # opens http://127.0.0.1:8765
 
-# oder beides in einem Schritt
-pyvistrace run --serve mein_projekt/main.py
+# or both in one go
+pyvistrace run --serve my_project/main.py
 
-# optional: nur die statische Struktur als JSON
-pyvistrace analyze mein_projekt
+# optional: just the static structure as JSON
+pyvistrace analyze my_project
 ```
 
-Die Aufzeichnung liegt in `<projekt>/.pyvistrace/trace.db` (SQLite). Jeder `pyvistrace run` legt einen neuen Lauf an; in der Oberfläche wählt man ihn oben rechts aus. Gleiche Werte werden über Läufe hinweg nur einmal gespeichert.
+Recordings live in `<project>/.pyvistrace/trace.db` (SQLite). Every `pyvistrace run` adds a run; pick it in the top right of the UI. Identical values are stored once across runs.
 
 ```bash
-pyvistrace runs mein_projekt              # Läufe auflisten
-pyvistrace runs mein_projekt --keep 5     # nur die 5 neuesten behalten
-pyvistrace runs mein_projekt --delete 3 4 # einzelne Läufe löschen
+pyvistrace runs my_project               # list runs
+pyvistrace runs my_project --keep 5      # keep the 5 newest
+pyvistrace runs my_project --delete 3 4  # delete runs
 ```
 
-Die Wurzel des Projekts ist der nächste übergeordnete Ordner mit `pyproject.toml`, `setup.py`, `.git` oder `requirements.txt`; dort liegt auch `.pyvistrace/trace.db`. Mit `--root` lässt sie sich direkt angeben. `pyvistrace serve` muss dieselbe Wurzel bekommen: `pyvistrace run` nennt am Ende den passenden Befehl, und `pyvistrace run --serve` erledigt beides in einem Schritt. Aufgezeichnet wird nur Code innerhalb der Wurzel; Bibliotheken wie NumPy oder Torch laufen ungebremst. Ruft eine Bibliothek Projektcode zurück, zum Beispiel `nn.Module.__call__` → `forward`, erscheint das trotzdem als Aufrufkante.
+The project root is the nearest folder above the script containing `pyproject.toml`, `setup.py`, `.git` or `requirements.txt`; the recording is stored there. Set it with `--root`. `pyvistrace serve` needs the same root: `pyvistrace run` prints the matching command, and `pyvistrace run --serve` does both. Only code inside the root is recorded; libraries such as NumPy or Torch run at full speed. When a library calls back into your code (e.g. `nn.Module.__call__` → `forward`), that still shows up as a call edge.
 
-## Die Oberfläche
+## The UI
 
-| Bereich | Inhalt |
+| Area | Shows |
 |---|---|
-| Links | Projektbaum mit Suche; die Zahl ist die Anzahl der Aufrufe im gewählten Lauf |
-| Mitte, Architektur | Kinder des gewählten Knotens als Graph. Farbige Kanten sind zur Laufzeit beobachtete Aufrufe, gefärbt nach **Aufrufkette**: Alles, was ein von außen kommender Aufruf in dieser Ansicht auslöst, hat dieselbe Farbe und denselben Buchstaben (A, B, C …; ab der vierten Kette grau). Die Legende oben links hebt eine Kette beim Überfahren hervor. Graue gestrichelte Kanten stammen nur aus der statischen Analyse. Gestrichelte Kästen liegen außerhalb des aktuellen Ausschnitts. Doppelklick geht eine Ebene tiefer. |
-| Mitte, Funktion | Kontrollflussgraph der Anweisungen (Verzweigungen, Schleifen, `try`, `match`, `with`, `return`, `raise`) in Code-Reihenfolge neben dem Quelltext (Trenner dazwischen ist verschiebbar). Ausführungszähler je Zeile; der Weg des gewählten Aufrufs ist blau, die Kante, über die der aktuelle Schritt erreicht wurde, orange (mit ihrer Beschriftung, z.B. `True` oder `loop`); im Quelltext stehen neben jeder Zeile die Werte, die sie gesetzt hat. |
-| Mitte, Modul | Umschalter "Structure / Code flow": die Funktionen und Klassen des Moduls, oder sein Code auf oberster Ebene Schritt für Schritt. Skripte ohne Funktionen öffnen direkt im Code-Ablauf. |
-| Unten | Alle aufgezeichneten Aufrufe der Funktion mit Argumenten → Rückgabewert, oder der komplette Aufrufbaum des Laufs |
-| Rechts | Inspektor in Ablaufreihenfolge: Argumente (rein), lokale Variablen nach dem aktuellen Schritt (geänderte sind markiert), die Aufrufe dieser Zeile und alle Kind-Aufrufe, zuletzt Rückgabewert, `yield`-Wert oder Exception (raus) |
+| Left | project tree with search; the number is how often something was called in the selected run |
+| Centre, architecture | the children of the selected node as a graph. Coloured arrows are calls observed at runtime, coloured by **call chain**: everything one incoming call caused in this view shares a colour and a letter (A, B, C …; grey from the fourth chain). Hover the legend to highlight a chain. Dashed grey arrows come from static analysis only; dashed boxes lie outside the current view. Double-click to go one level deeper. |
+| Centre, function | control-flow graph of the statements (branches, loops, `try`, `match`, `with`, `return`, `raise`) in source order next to the source code (drag the divider). Execution counts per line; the path the selected call took is blue, the edge the current step arrived by is orange with its label (`True`, `loop`, …); next to each source line, the values it set. |
+| Centre, module | "Structure / Code flow" switch: the module's functions and classes, or its top-level code step by step. Scripts without functions open as code flow. |
+| Bottom | all recorded calls of the function (arguments → result, searchable), or the run's whole call tree |
+| Right | inspector, in the order things happen: arguments in, locals after the current step (changed ones highlighted), the calls this line and this call made, and finally the return value, `yield` value or exception |
 
-Bedienung:
-- Einen Aufruf unten anklicken, dann mit ← / → (oder dem Schieberegler) Anweisung für Anweisung durchgehen. Ein Klick auf eine Quelltextzeile springt zu ihrer nächsten Ausführung.
-- Debugger-Schritte durch die Aufzeichnung, mit den Tasten aus VS Code:
+Working with it:
+- Click a recorded call at the bottom, then step through it with ← / → or the slider. Click a source line to jump to its next execution.
+- Debugger stepping through the recording, with VS Code's keys:
 
-  | Taste | Alternativ | Wirkung |
+  | Key | Alternative | Does |
   |---|---|---|
-  | F10 | → / `n` | Step over: nächste Zeile; nach der letzten Zeile zurück in die aufrufende Funktion, hinter den Aufruf |
-  | F11 | `i` | Step into: in den nächsten Aufruf, den die Zeile macht (nach "out" der übernächste) |
-  | Shift+F11 | `o` | Step out: zurück in die aufrufende Funktion, nach Rückkehr dieses Aufrufs |
-  | Shift+F10 | ← / `p` | Step back: eine Zeile zurück; vor der ersten Zeile zur aufrufenden Zeile |
-  | `u` | "⤓ loop end" | ans Ende der innersten Schleife: erste Zeile danach (wie `until` in gdb); bei verschachtelten Schleifen jeweils eine Ebene weiter |
+  | F10 | → / `n` | step over: next line; after the last line, back in the caller after the call |
+  | F11 | `i` | step into the next call the line makes |
+  | Shift+F11 | `o` | step out: to the caller, once this call returned |
+  | Shift+F10 | ← / `p` | step back: previous line; before the first, the line that made the call |
+  | `u` | "⤓ loop end" | to the first line after the innermost loop (like gdb's `until`); again for the next outer loop |
 
-  Da die Aufzeichnung komplett vorliegt, geht das in beide Richtungen. F11 nutzen manche Browser für den Vollbildmodus, dann `i` verwenden.
-- Das Suchfeld über der Aufrufliste findet Aufrufe nach Wert: `7`, `n=7`, `ValueError`, `float64[96`.
-- Eine Kante im Architekturgraphen anklicken: Für jeden Aufruf entlang dieser Kante werden Argumente und Rückgabewert angezeigt.
-- Werte aufklappen: Listen, Dicts, Objekte und Dataclasses als Baum; Arrays und Tensoren als Bild. Darunter steht, wo derselbe Wert sonst noch vorkommt: welcher Aufruf ihn zurückgegeben hat und an welche er weitergereicht wurde.
-- "history" an einer lokalen Variablen: alle Werte, die sie während des Aufrufs hatte, mit Zeile; Zahlen auch als Kurve. Ein Klick springt zu dem Schritt.
-- Kästen lassen sich verschieben; die Anordnung merkt sich der Browser pro Ansicht. "Auto layout" stellt die automatische Anordnung wieder her.
-- Wird bei offener Seite ein neuer Lauf aufgezeichnet, erscheint oben "New run N: show".
-- "?" oben rechts zeigt eine Kurzübersicht der Bedienung.
+  As the whole run is recorded, this works in both directions. Some browsers keep F11 for full screen; use `i` there.
+- The search box above the calls finds calls by value: `7`, `n=7`, `ValueError`, `float64[96`.
+- Click an arrow in the architecture graph: every call along it, with arguments in and return value out.
+- Expand a value: lists, dicts, objects and dataclasses as trees, arrays and tensors as images. Below it: where the same value goes, e.g. returned by one function, passed into the next.
+- "history" on a local: every value it had during the call, with its line; numbers also as a curve. Click to jump to that step.
+- Boxes can be dragged; the layout is remembered per view. "Auto layout" restores it.
+- A run recorded while the page is open shows up as "New run N: show".
+- "?" in the top right lists these interactions.
 
-### Arrays und Tensoren
+### Arrays and tensors
 
-- 2-D als Heatmap (viridis; liegen nennenswerte Werte auf beiden Seiten von 0, wie bei Gewichten oder Gradienten, automatisch eine divergierende Skala um 0), `HxWx3`/`CxHxW` als RGB-Bild, `CxHxW` mit vielen Kanälen als Kanalraster
-- Beliebige Dimensionen: pro Achse festlegen, ob sie angezeigt oder auf einen Index fixiert wird
-- Zoom mit scharfen Pixeln, Farbleiste, Wert unter dem Mauszeiger
-- Min, Max, Mittelwert, Standardabweichung, Anzahl NaN/Inf, Histogramm; 1-D-Daten als Linienplot
-- Tensoren zusätzlich mit `device`, `requires_grad`, `grad_fn` und Gradientenstatistik; `nn.Module` mit Parametertabelle inklusive Norm der Gewichte und Gradienten (so sieht man jeden Trainingsschritt)
-- Pandas-DataFrames als Tabelle, PIL-Bilder als Bild
+- 2-D as heatmap (viridis; a diverging scale around 0 when both signs matter, as for weights or gradients), `HxWx3` / `CxHxW` as RGB image, `CxHxW` with many channels as a channel grid
+- Any number of dimensions: per axis, show it or fix it to an index
+- Zoom with sharp pixels, colour bar, value under the cursor
+- Min, max, mean, standard deviation, NaN/Inf counts, histogram; 1-D data as a line plot
+- Tensors with `device`, `requires_grad`, `grad_fn` and gradient statistics; `nn.Module` with a parameter table including weight and gradient norms, so every training step is visible
+- pandas DataFrames as tables, PIL images as images
 
-## Grenzen und Stellschrauben
+## Limits and knobs
 
-Aufzeichnen kostet Zeit, wie viel hängt davon ab, wo das Programm seine Zeit verbringt. Gemessen auf einem Windows-Laptop mit Python 3.14:
+Recording costs time; how much depends on where the program spends it. Measured on a Windows laptop with Python 3.14:
 
-| Programm | ohne pyvistrace | mit Zeilenschritten | `--no-lines` |
+| Program | without | with line steps | `--no-lines` |
 |---|---|---|---|
-| Bildbeispiel (`examples/image_pipeline`, viele kleine Python-Schleifen) | 0,02 s | 0,58 s | 0,12 s |
-| `fib(22)`, 57 000 winzige rekursive Aufrufe | 0,003 s | 1,15 s | 0,65 s |
-| 128-MB-Array, Rechenarbeit in NumPy | 0,3 s | 1,1 s | – |
+| image example (`examples/image_pipeline`, many small Python loops) | 0.02 s | 0.58 s | 0.12 s |
+| `fib(22)`, 57,000 tiny recursive calls | 0.003 s | 1.15 s | 0.65 s |
+| 128 MB array, work done in NumPy | 0.3 s | 1.1 s | – |
 
-Jede aufgezeichnete Python-Zeile und jeder Aufruf kostet etwa 5 bis 20 µs. Code, der seine Zeit in NumPy- oder Torch-Funktionen verbringt, wird deshalb nur wenige Male langsamer, reine Python-Schleifen 20- bis 30-mal, und sehr viele winzige Funktionsaufrufe (wie `fib`) sind der ungünstigste Fall. Dazu kommt einmalig die statische Analyse des Projekts (bei 400 Dateien wie NumPy etwa 5 s). Deshalb gibt es Grenzen:
+Each recorded line and call costs about 5 to 20 µs. Code that spends its time inside NumPy or Torch slows down only a few times, pure Python loops 20 to 30 times, and very many tiny calls (like `fib`) are the worst case. The static analysis of the project adds a one-off cost (about 5 s for 400 files such as NumPy). Hence the limits:
 
-| Option | Standard | Wirkung |
+| Option | Default | Effect |
 |---|---|---|
-| `--max-calls` | 200 000 | maximale Zahl aufgezeichneter Aufrufe pro Lauf |
-| `--max-depth` | 400 | tiefste aufgezeichnete Verschachtelung (Rekursion) |
-| `--max-steps` | 2 000 | Zeilenschritte pro Aufruf |
-| `--max-line-hits` | 50 | Ausführungen derselben Zeile pro Aufruf (Schleifen) |
-| `--max-array-mb` | 16 | Arrays bis zu dieser Größe werden komplett für Schnitte gespeichert; größere nur als Statistik und Vorschau |
-| `--no-lines` | aus | nur Aufrufe, keine Zeilenschritte (deutlich schneller) |
-| `--include` / `--exclude` | | zusätzliche bzw. ausgenommene Pfade |
+| `--max-calls` | 200,000 | calls recorded per run |
+| `--max-depth` | 400 | deepest call nesting recorded (recursion) |
+| `--max-steps` | 2,000 | line steps per call |
+| `--max-line-hits` | 50 | recorded executions of one line per call (loops) |
+| `--max-array-mb` | 16 | arrays up to this size are stored in full for slicing; larger ones as statistics and preview |
+| `--no-lines` | off | calls only, no line steps (much faster) |
+| `--include` / `--exclude` | | extra / excluded paths |
 
-Weitere Punkte:
-- Werte werden zum Zeitpunkt des Ereignisses kopiert, spätere Änderungen beeinflussen die Aufzeichnung nicht. Schnappschüsse rufen keine Properties auf. `__repr__` eigener Klassen wird aufgerufen, Fehler darin werden abgefangen.
-- Änderungen an Objekten werden auch erkannt, wenn die Variable dieselbe bleibt: Listen, Dicts, Attribute und `__slots__` (eine Ebene tief), NumPy-Arrays (Prüfsumme), Tensoren (`_version`), PyTorch-Modelle (Gewichte, Gradienten, train/eval) und Pandas-DataFrames (neue Spalten, geänderte Zellen).
-- Comprehensions und Generator-Ausdrücke erscheinen nicht als eigene Aufrufe; ihre Wirkung sieht man in der umgebenden Funktion.
-- Threads werden aufgezeichnet; jeder Thread beginnt im Aufrufbaum als eigene Wurzel. Generatoren und Coroutinen erscheinen als mehrere Abschnitte (erster Aufruf, dann "resumed" bis zum nächsten `yield`/`await`).
-- Unterprozesse (`multiprocessing`, ein PyTorch-`DataLoader` mit `num_workers > 0`, `subprocess`) werden nicht aufgezeichnet; das Programm läuft trotzdem normal. Für die Analyse ist `num_workers=0` hilfreich.
-- Ab Python 3.12 nutzt der Tracer `sys.monitoring` (PEP 669), davor `sys.settrace`.
+More details:
+- Values are copied when the event happens; later changes do not affect the recording. Snapshots never call properties. Custom `__repr__` methods are called, errors in them are caught.
+- Changes inside objects are detected even when the variable stays the same: lists, dicts, attributes and `__slots__` (one level deep), NumPy arrays (checksum), tensors (`_version`), PyTorch models (weights, gradients, train/eval) and pandas DataFrames (new columns, edited cells).
+- Comprehensions and generator expressions are not separate calls; their effect shows in the enclosing function.
+- Threads are recorded, each as its own root in the call tree. Generators and coroutines appear as several segments (first call, then "resumed" up to the next `yield` / `await`).
+- Subprocesses (`multiprocessing`, a PyTorch `DataLoader` with `num_workers > 0`, `subprocess`) are not recorded; the program still runs normally. `num_workers=0` helps when analysing.
+- From Python 3.12 the tracer uses `sys.monitoring` (PEP 669), before that `sys.settrace`.
+- `pyvistrace serve` listens on 127.0.0.1. The UI has no login, and recordings can contain any value your program handled, so only listen on other interfaces in a trusted network.
 
-## Entwicklung
+## Development
 
 ```bash
 pip install -e ".[dev]"
@@ -125,35 +121,39 @@ pytest
 
 cd frontend
 npm install
-npm run dev      # Vite auf :5173, leitet /api an pyvistrace serve (:8765) weiter
-npm run lint     # React-Hook-Regeln (läuft auch in der CI)
-npm run build    # schreibt nach src/pyvistrace/web/static
+npm run dev      # Vite on :5173, proxies /api to pyvistrace serve (:8765)
+npm run lint     # React hooks rules (also run in CI)
+npm run build    # writes to src/pyvistrace/web/static
 ```
 
-Die CI testet bei jedem Push Ubuntu (Python 3.10, 3.14) und Windows (3.12), dazu Torch/Pandas/PIL, Frontend und Wheel. Die volle Matrix mit macOS und allen Python-Versionen läuft montags und per "Run workflow" im Actions-Tab (macOS-Minuten zählen bei privaten Repos zehnfach).
+CI tests every push on Ubuntu (Python 3.10, 3.14) and Windows (3.12), plus torch/pandas/PIL, the frontend and the wheel. The full matrix with macOS and all Python versions runs on Mondays and via "Run workflow".
 
-Aufbau:
+Layout:
 
 ```
 src/pyvistrace/
-  analyzer/   Struktur, Kontrollflussgraph, statischer Aufrufgraph (ast)
-  tracer/     Recorder + Backends (sys.monitoring / sys.settrace), Runner
-  values/     Schnappschüsse aller Typen, Array-Rendering, PNG-Encoder
-  store/      SQLite-Ablage (Läufe, Aufrufe, Schritte, Werte, Blobs)
-  server/     FastAPI-API + Auslieferung der Oberfläche
+  analyzer/   structure, control-flow graph, static call graph (ast)
+  tracer/     recorder + backends (sys.monitoring / sys.settrace), runner
+  values/     snapshots of all types, array rendering, PNG encoder
+  store/      SQLite storage (runs, calls, steps, values, blobs)
+  server/     FastAPI API + serving the UI
 frontend/     React + TypeScript + React Flow + ELK
-examples/     image_pipeline (NumPy), torch_cnn (PyTorch), edge_cases (Rekursion,
-              Exceptions, Generatoren, async, Threads, match, try/finally …)
+examples/     image_pipeline (NumPy), torch_cnn (PyTorch), edge_cases (recursion,
+              exceptions, generators, async, threads, match, try/finally …)
 ```
 
-Das gebaute Frontend unter `src/pyvistrace/web/static` ist eingecheckt, damit `pip install git+…` ohne Node funktioniert. Nach Änderungen am Frontend also `npm run build` ausführen und das Ergebnis mit committen.
+The built frontend in `src/pyvistrace/web/static` is committed so that installing from git works without Node: after changing the frontend, run `npm run build` and commit the result.
 
-## Veröffentlichen auf PyPI
+## Releasing to PyPI
 
-Das Paket heißt auf PyPI `pyvistrace` (der Name `pygraph` ist dort vergeben). Veröffentlicht wird über GitHub Actions mit "Trusted Publishing", ohne gespeichertes Passwort:
+Releases go through GitHub Actions with PyPI "Trusted Publishing", no stored password:
 
-1. Einmalig auf https://pypi.org (und zum Testen auf https://test.pypi.org) unter "Publishing" einen Trusted Publisher anlegen: Projekt `pyvistrace`, Owner `mzbftd`, Repository `pygraph`, Workflow `publish.yml`, Environment `pypi` (bzw. `testpypi`).
-2. Probelauf: im Actions-Tab "Publish to PyPI" → "Run workflow" mit Ziel `testpypi`.
-3. Release: `version` in `pyproject.toml` und `src/pyvistrace/__init__.py` erhöhen, committen, auf GitHub ein Release mit Tag `v<version>` (z.B. `v0.1.0`) veröffentlichen. Der Workflow prüft, dass Tag und Version übereinstimmen, baut, prüft mit `twine` und lädt hoch.
+1. Once, on https://test.pypi.org and https://pypi.org: "Publishing" → "Add a new pending publisher" → "GitHub": PyPI project name `pyvistrace`, owner `mzbftd`, repository name `pygraph`, workflow name `publish.yml`, environment name left empty.
+2. Trial run: Actions → "Publish to PyPI" → "Run workflow" with target `testpypi`.
+3. Release: bump `version` in `pyproject.toml` and `src/pyvistrace/__init__.py`, commit, and publish a GitHub release tagged `v<version>` (e.g. `v0.1.0`). The workflow checks that tag and version match, builds, runs `twine check` and uploads.
 
-Lokal prüfen lässt sich ein Build mit `python -m build && python -m twine check dist/*`.
+Check a build locally with `python -m build && python -m twine check dist/*`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
