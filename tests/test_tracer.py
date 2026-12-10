@@ -118,3 +118,19 @@ def test_daemon_thread_calls_keep_their_parent_and_exit_code(tmp_path, backend):
     ids = {r[0] for r in rows}
     assert [r for r in rows if r[1] is not None and r[1] not in ids] == []
     assert any(r[2] == "main:background" for r in rows)
+
+
+def test_identical_functions_in_different_files_keep_their_own_node(tmp_path):
+    """Code objects of identical functions compare equal across files."""
+    from conftest import write_project
+
+    body = "def get(x):\n    return x\n"
+    proj = write_project(tmp_path / "same", {
+        "a.py": body,
+        "b.py": body,
+        "main.py": "import a, b\na.get(1)\nb.get(2)\n",
+    })
+    db = tmp_path / "t.db"
+    run(str(proj / "main.py"), [], root=proj, db=db, quiet=True)
+    nodes = [r[2] for r in TraceStore(db).call_rows(1) if r[2].endswith(":get")]
+    assert nodes == ["a:get", "b:get"]

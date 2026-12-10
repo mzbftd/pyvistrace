@@ -77,7 +77,10 @@ class Recorder:
         self.project = project
         self.limits = limits or TraceLimits()
         self.ser = serializer or Serializer()
-        self._codes: dict[types.CodeType, CodeInfo | None] = {}
+        # keyed by identity: code objects compare *equal* across files when name,
+        # bytecode and lines match, which would mix up identical functions in
+        # different modules. The code object is kept so its id stays unique.
+        self._codes: dict[int, tuple[types.CodeType, CodeInfo | None]] = {}
         self._tls = threading.local()
         self._stacks: list[tuple[threading.Thread, list]] = []  # every thread's call stack
         self._seq = itertools.count(1)
@@ -91,12 +94,11 @@ class Recorder:
 
     # -- filtering --------------------------------------------------------------
     def info(self, code: types.CodeType) -> CodeInfo | None:
-        try:
-            return self._codes[code]
-        except KeyError:
-            pass
+        hit = self._codes.get(id(code))
+        if hit is not None and hit[0] is code:
+            return hit[1]
         info = self._make_info(code)
-        self._codes[code] = info
+        self._codes[id(code)] = (code, info)
         return info
 
     def _make_info(self, code: types.CodeType) -> CodeInfo | None:
@@ -367,5 +369,5 @@ class Recorder:
         return {"calls": self.n_calls, "skipped_calls": self.n_skipped, "saturated": self.saturated,
                 "skipped_depth": self.n_skipped_depth, "max_depth": self.limits.max_depth,
                 "max_calls": self.limits.max_calls,
-                "traced_code_objects": sum(1 for v in self._codes.values() if v is not None)}
+                "traced_code_objects": sum(1 for _, v in self._codes.values() if v is not None)}
 
