@@ -48,6 +48,9 @@ def test_generator_yields(traced):
     gens = _calls(store, run_id, "pkg.util:gen")
     yielded = [c["ret"]["repr"] for c in gens if c.get("yielded")]
     assert yielded == ["0", "1", "4"]
+    # first segment is the call, each later one a resumption of the same generator
+    assert [c["kind"] for c in gens] == ["call", "resume", "resume", "resume"]
+    assert gens[-1]["ret"]["repr"] == "None" and not gens[-1].get("yielded")
 
 
 def test_line_steps_and_locals(traced):

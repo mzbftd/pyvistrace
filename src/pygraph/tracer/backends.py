@@ -93,7 +93,6 @@ class MonitoringBackend:
         self.tool_id = None
 
 
-_YIELD_OPS = {dis.opmap[n] for n in ("YIELD_VALUE",) if n in dis.opmap}
 _RETURN_OPS = {dis.opmap[n] for n in ("RETURN_VALUE", "RETURN_CONST") if n in dis.opmap}
 CO_GENERATOR_LIKE = 0x20 | 0x80 | 0x200  # generator, coroutine, async generator
 
@@ -104,6 +103,8 @@ class SettraceBackend:
     def __init__(self, recorder: Recorder):
         self.r = recorder
         self._prev = None
+        # ids of generator/coroutine frames that have yielded and not finished
+        self._suspended: set[int] = set()
 
     def _tracer(self, frame, event, arg):
         r = self.r
@@ -112,22 +113,30 @@ class SettraceBackend:
         code = frame.f_code
         if r.info(code) is None:
             return None  # no local tracing for this frame
-        resumed = bool(code.co_flags & CO_GENERATOR_LIKE) and frame.f_lasti >= 0
+        gen_like = bool(code.co_flags & CO_GENERATOR_LIKE)
+        resumed = gen_like and id(frame) in self._suspended
         r.on_start(code, frame, "resume" if resumed else "call")
         pending = {"exc": None}
+        suspended = self._suspended
 
         def local(frame, event, arg):
             if event == "line":
+                pending["exc"] = None  # a caught exception does not end the frame
                 r.on_line(code, frame, frame.f_lineno)
             elif event == "exception":
                 pending["exc"] = arg[1]
             elif event == "return":
+                # f_lasti points at YIELD_VALUE up to 3.12 and 3.14, at the following
+                # RESUME on 3.13; return opcodes are stable, so test for those.
                 op = code.co_code[frame.f_lasti] if 0 <= frame.f_lasti < len(code.co_code) else None
                 if arg is None and pending["exc"] is not None and op not in _RETURN_OPS:
+                    suspended.discard(id(frame))
                     r.on_unwind(code, frame, pending["exc"])
-                elif op in _YIELD_OPS:
+                elif gen_like and op not in _RETURN_OPS:
+                    suspended.add(id(frame))
                     r.on_return(code, frame, arg, "yield")
                 else:
+                    suspended.discard(id(frame))
                     r.on_return(code, frame, arg, "return")
             return local
 
