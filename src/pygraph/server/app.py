@@ -1,0 +1,223 @@
+"""HTTP API and static frontend."""
+
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+from .. import __version__
+from ..analyzer.cfg import build_cfg
+from ..analyzer.structure import Project, analyze_project
+from ..store.sqlite import TraceStore
+
+STATIC_DIR = Path(__file__).resolve().parents[1] / "web" / "static"
+
+
+class State:
+    def __init__(self, root: Path, db: Path):
+        self.root = root
+        self.db = db
+        self._project: Project | None = None
+        self._store: TraceStore | None = None
+        self._lock = threading.Lock()
+
+    @property
+    def project(self) -> Project:
+        with self._lock:
+            if self._project is None:
+                self._project = analyze_project(self.root)
+            return self._project
+
+    def refresh(self) -> None:
+        with self._lock:
+            self._project = None
+
+    @property
+    def store(self) -> TraceStore | None:
+        if self._store is None and self.db.exists():
+            self._store = TraceStore(self.db)
+        return self._store
+
+
+def create_app(root: str | Path, db: str | Path) -> FastAPI:
+    state = State(Path(root).resolve(), Path(db).resolve())
+    app = FastAPI(title="pygraph", version=__version__)
+    app.state.pygraph = state
+
+    def store_or_404() -> TraceStore:
+        s = state.store
+        if s is None:
+            raise HTTPException(404, "no recording yet: run `pygraph run <script.py>` first")
+        return s
+
+    # -- structure -------------------------------------------------------------
+    @app.get("/api/info")
+    def info():
+        return {"version": __version__, "root": str(state.root), "db": str(state.db),
+                "has_trace": state.db.exists()}
+
+    @app.get("/api/project")
+    def project(refresh: bool = False):
+        if refresh:
+            state.refresh()
+        return state.project.to_dict()
+
+    @app.get("/api/node")
+    def node(id: str, run: int | None = None):
+        p = state.project
+        n = p.nodes.get(id)
+        if n is None:
+            raise HTTPException(404, f"unknown node {id}")
+        out = n.to_dict()
+        mod_id = p.module_of(id) if n.kind != "directory" else None
+        if mod_id and mod_id in p.sources:
+            src = p.sources[mod_id]
+            lines = src.splitlines()
+            start, end = (n.start_lineno or n.lineno or 1), (n.end_lineno or len(lines))
+            if n.kind == "module":
+                start, end = 1, len(lines)
+            out["source"] = {"start": start, "lines": lines[start - 1:end]}
+            tree = p.trees.get(mod_id)
+            if tree is not None and n.kind in ("function", "module", "lambda", "class"):
+                name = None if n.kind == "module" else n.name
+                cfg = build_cfg(tree, src, name, None if n.kind == "module" else n.lineno)
+                if cfg is not None:
+                    out["cfg"] = cfg
+        if run is not None and state.store is not None:
+            out["line_hits"] = state.store.line_hits(run, id)
+        return out
+
+    # -- runs ------------------------------------------------------------------
+    @app.get("/api/runs")
+    def runs():
+        s = state.store
+        return s.runs() if s else []
+
+    @app.get("/api/runs/{run_id}/overview")
+    def overview(run_id: int):
+        s = store_or_404()
+        return {"node_stats": s.node_stats(run_id), "edges": s.runtime_edges(run_id),
+                "total_calls": s.count_calls(run_id)}
+
+    @app.get("/api/runs/{run_id}/calls")
+    def calls(run_id: int, node: str | None = None, parent: int | None = None, root: bool = False,
+              limit: int = Query(200, le=5000), offset: int = 0):
+        s = store_or_404()
+        items = s.calls(run_id, node_id=node, parent_id=parent, root_only=root, limit=limit, offset=offset)
+        total = s.count_calls(run_id, node) if parent is None and not root else None
+        return {"items": items, "total": total}
+
+    @app.get("/api/runs/{run_id}/edge")
+    def edge(run_id: int, source: str, target: str, limit: int = Query(200, le=5000)):
+        return store_or_404().calls_between(run_id, source, target, limit)
+
+    @app.get("/api/calls/{call_id}")
+    def call(call_id: int):
+        c = store_or_404().call(call_id)
+        if c is None:
+            raise HTTPException(404, "unknown call")
+        return c
+
+    @app.get("/api/calls/{call_id}/steps")
+    def steps(call_id: int):
+        return store_or_404().steps(call_id)
+
+    # -- values ------------------------------------------------------------------
+    @app.get("/api/values/{value_id}")
+    def value(value_id: int):
+        v = store_or_404().value(value_id)
+        if v is None:
+            raise HTTPException(404, "unknown value")
+        return v
+
+    @app.get("/api/values/{value_id}/render")
+    def render(value_id: int, sel: str = "", mode: str = "auto", cmap: str = "auto",
+               channel_axis: int | None = None):
+        s = store_or_404()
+        v = s.value(value_id)
+        if v is None or "data" not in v:
+            raise HTTPException(404, "no array data stored for this value")
+        blob = s.blob(v["data"]["blob"])
+        if blob is None:
+            raise HTTPException(404, "array data missing")
+        try:
+            from ..values import arrays as A
+        except ImportError:
+            raise HTTPException(501, "numpy is required to render arrays")
+        arr = A.decode_npy(blob[1])
+        try:
+            result = A.render_selection(arr, sel, mode, cmap, channel_axis)
+        except (ValueError, IndexError) as exc:
+            raise HTTPException(400, str(exc))
+        if result is None:
+            raise HTTPException(400, "nothing to render")
+        png, w, h, info_ = result
+        sub = arr[A.parse_selection(sel, arr.ndim)]
+        headers = {"X-Render-Info": _header_json({**info_, "width": w, "height": h,
+                                                  "shape": list(sub.shape)})}
+        return Response(png, media_type="image/png", headers=headers)
+
+    @app.get("/api/values/{value_id}/cells")
+    def cells(value_id: int, sel: str = "", max_cells: int = Query(400, le=10000)):
+        """Raw numbers of a <=2-D selection, for hover read-outs and tables."""
+        s = store_or_404()
+        v = s.value(value_id)
+        if v is None or "data" not in v:
+            raise HTTPException(404, "no array data stored for this value")
+        from ..values import arrays as A
+        arr = A.decode_npy(s.blob(v["data"]["blob"])[1])
+        sub = arr[A.parse_selection(sel, arr.ndim)]
+        if sub.ndim > 2:
+            raise HTTPException(400, "select at most 2 dimensions")
+        flat = sub.reshape(-1)[:max_cells]
+        return {"shape": list(sub.shape), "values": [_num(x) for x in flat.tolist()],
+                "truncated": sub.size > max_cells}
+
+    @app.get("/api/blobs/{blob_id}")
+    def blob(blob_id: int):
+        b = store_or_404().blob(blob_id)
+        if b is None:
+            raise HTTPException(404, "unknown blob")
+        mime, data = b
+        if mime != "image/png":
+            raise HTTPException(415, "not an image")
+        return Response(data, media_type=mime, headers={"Cache-Control": "max-age=31536000, immutable"})
+
+    # -- frontend ------------------------------------------------------------------
+    index = STATIC_DIR / "index.html"
+    if index.exists():
+        assets = STATIC_DIR / "assets"
+        if assets.exists():
+            app.mount("/assets", StaticFiles(directory=assets), name="assets")
+
+        @app.get("/{path:path}", include_in_schema=False)
+        def spa(path: str):
+            f = (STATIC_DIR / path).resolve()
+            if path and f.is_file() and STATIC_DIR in f.parents:
+                return FileResponse(f)
+            return FileResponse(index)
+    else:
+        @app.get("/", include_in_schema=False)
+        def missing_frontend():
+            return HTMLResponse(
+                "<h1>pygraph</h1><p>The web UI is not built. Run <code>npm install && npm run build</code> "
+                "in <code>frontend/</code>, or use the API under <a href='/docs'>/docs</a>.</p>")
+
+    return app
+
+
+def _num(x):
+    if isinstance(x, float) and (x != x or x in (float("inf"), float("-inf"))):
+        return repr(x)
+    if isinstance(x, complex):
+        return repr(x)
+    return x
+
+
+def _header_json(d: dict) -> str:
+    import json
+    return json.dumps(d, default=str)

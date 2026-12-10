@@ -1,0 +1,97 @@
+"""Run a script or module under the tracer and store the recording."""
+
+from __future__ import annotations
+
+import os
+import runpy
+import sys
+import traceback
+from pathlib import Path
+
+from ..analyzer.structure import analyze_project
+from ..store.sqlite import TraceWriter
+from ..values import Limits, Serializer
+from .backends import make_backend
+from .recorder import Recorder, TraceLimits
+
+
+def default_db(root: str | os.PathLike) -> Path:
+    return Path(root).resolve() / ".pygraph" / "trace.db"
+
+
+def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, module: bool = False,
+        db: str | os.PathLike | None = None, limits: TraceLimits | None = None,
+        value_limits: Limits | None = None, backend: str | None = None, quiet: bool = False) -> dict:
+    """Trace ``target`` (a script path, or a module name if ``module``).
+
+    Returns a summary dict with run id, status and counters.
+    """
+    if module:
+        root = Path(root or os.getcwd()).resolve()
+    else:
+        script = Path(target).resolve()
+        if not script.exists():
+            raise FileNotFoundError(target)
+        root = Path(root).resolve() if root else _guess_root(script)
+    db_path = Path(db) if db else default_db(root)
+
+    project = analyze_project(root)
+    writer = TraceWriter(db_path)
+    recorder = Recorder(root, writer, project, limits, Serializer(value_limits))
+    be = make_backend(recorder, backend)
+    argv = [target, *args]
+    run_id = writer.begin_run(argv, os.getcwd(), root, sys.version.split()[0], be.name)
+
+    saved_argv = sys.argv[:]
+    saved_modules = set(sys.modules)
+    sys.argv = list(argv)
+    path_entry = str(root) if module else str(Path(target).resolve().parent)
+    sys.path.insert(0, path_entry)
+
+    status, error = "ok", None
+    if not quiet:
+        print(f"[pygraph] tracing {target} (root: {root}, backend: {be.name})", file=sys.stderr)
+    be.start()
+    try:
+        if module:
+            runpy.run_module(target, run_name="__main__", alter_sys=True)
+        else:
+            runpy.run_path(str(Path(target).resolve()), run_name="__main__")
+    except SystemExit as exc:
+        code = exc.code
+        if code not in (None, 0):
+            status, error = "exit", f"SystemExit({code!r})"
+    except KeyboardInterrupt:
+        status, error = "interrupted", "KeyboardInterrupt"
+    except BaseException:
+        status, error = "error", traceback.format_exc(limit=30)
+    finally:
+        be.stop()
+        recorder.close_open_calls()
+        sys.argv = saved_argv
+        if path_entry in sys.path:
+            sys.path.remove(path_entry)
+        # forget modules the program imported so a later run re-imports them
+        for name in [m for m in sys.modules if m not in saved_modules]:
+            del sys.modules[name]
+    stats = recorder.stats()
+    writer.end_run(status, error, stats)
+    writer.close()
+    summary = {"run_id": run_id, "status": status, "error": error, "db": str(db_path), "root": str(root),
+               **stats}
+    if not quiet:
+        print(f"[pygraph] run {run_id}: {status}, {stats['calls']} calls recorded -> {db_path}",
+              file=sys.stderr)
+        if error and status == "error":
+            print(error, file=sys.stderr)
+    return summary
+
+
+def _guess_root(script: Path) -> Path:
+    """Nearest ancestor with project markers, else the script's directory."""
+    markers = ("pyproject.toml", "setup.py", "setup.cfg", ".git", "requirements.txt")
+    d = script.parent
+    for candidate in [d, *d.parents]:
+        if any((candidate / m).exists() for m in markers):
+            return candidate
+    return d

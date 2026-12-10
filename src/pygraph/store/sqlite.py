@@ -1,0 +1,357 @@
+"""SQLite storage for recorded runs.
+
+Tables
+------
+runs    one row per ``pygraph run``
+calls   one row per function invocation (or generator resume)
+steps   executed lines inside a call, with the locals that changed
+values  deduplicated value snapshots (JSON), shared across runs
+blobs   deduplicated binary payloads (PNG previews, raw array data)
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+import threading
+import time
+from pathlib import Path
+
+from ..values.serialize import Snapshot
+
+SCHEMA = """
+PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS runs (
+    id INTEGER PRIMARY KEY, started REAL, ended REAL, argv TEXT, cwd TEXT, root TEXT,
+    python TEXT, backend TEXT, status TEXT, error TEXT, stats TEXT
+);
+CREATE TABLE IF NOT EXISTS calls (
+    id INTEGER PRIMARY KEY, run_id INTEGER, parent_id INTEGER, node_id TEXT, qualname TEXT,
+    file TEXT, line INTEGER, depth INTEGER, thread TEXT, kind TEXT,
+    seq_start INTEGER, seq_end INTEGER, t_start REAL, t_end REAL,
+    args TEXT, ret INTEGER, exc INTEGER, yielded INTEGER, n_steps INTEGER, truncated INTEGER
+);
+CREATE INDEX IF NOT EXISTS calls_run_node ON calls(run_id, node_id);
+CREATE INDEX IF NOT EXISTS calls_parent ON calls(parent_id);
+CREATE INDEX IF NOT EXISTS calls_run_seq ON calls(run_id, seq_start);
+CREATE TABLE IF NOT EXISTS steps (
+    call_id INTEGER, idx INTEGER, line INTEGER, seq INTEGER, changes TEXT,
+    PRIMARY KEY (call_id, idx)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS "values" (
+    id INTEGER PRIMARY KEY, hash TEXT UNIQUE, kind TEXT, type TEXT, repr TEXT, data TEXT
+);
+CREATE TABLE IF NOT EXISTS blobs (
+    id INTEGER PRIMARY KEY, hash TEXT UNIQUE, mime TEXT, data BLOB
+);
+"""
+
+
+def connect(path: str | Path) -> sqlite3.Connection:
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path), check_same_thread=False)
+    conn.executescript(SCHEMA)
+    return conn
+
+
+class TraceWriter:
+    """Buffered writer used by the tracer. Thread-safe."""
+
+    FLUSH_ROWS = 2000
+
+    def __init__(self, path: str | Path):
+        self.conn = connect(path)
+        self.lock = threading.RLock()
+        self._value_ids: dict[str, int] = {}
+        self._blob_ids: dict[str, int] = {}
+        self._calls: list[tuple] = []
+        self._steps: list[tuple] = []
+        self._values: list[tuple] = []
+        self._blobs: list[tuple] = []
+        cur = self.conn.cursor()
+        self._next_value = (cur.execute('SELECT MAX(id) FROM "values"').fetchone()[0] or 0) + 1
+        self._next_blob = (cur.execute("SELECT MAX(id) FROM blobs").fetchone()[0] or 0) + 1
+        self._next_call = (cur.execute("SELECT MAX(id) FROM calls").fetchone()[0] or 0) + 1
+        self.run_id: int | None = None
+
+    # ids --------------------------------------------------------------------
+    def new_call_id(self) -> int:
+        with self.lock:
+            cid = self._next_call
+            self._next_call += 1
+            return cid
+
+    # runs -------------------------------------------------------------------
+    def begin_run(self, argv, cwd, root, python, backend) -> int:
+        with self.lock:
+            cur = self.conn.execute(
+                "INSERT INTO runs (started, argv, cwd, root, python, backend, status) "
+                "VALUES (?, ?, ?, ?, ?, ?, 'running')",
+                (time.time(), json.dumps(list(argv)), str(cwd), str(root), python, backend))
+            self.conn.commit()
+            self.run_id = cur.lastrowid
+            return self.run_id
+
+    def end_run(self, status: str, error: str | None, stats: dict) -> None:
+        with self.lock:
+            self.flush()
+            self.conn.execute("UPDATE runs SET ended=?, status=?, error=?, stats=? WHERE id=?",
+                              (time.time(), status, error, json.dumps(stats), self.run_id))
+            self.conn.commit()
+
+    # values -----------------------------------------------------------------
+    def add_snapshot(self, snap: Snapshot) -> int:
+        with self.lock:
+            blob_ids = []
+            blob_hashes = []
+            for mime, data in snap.blobs:
+                h = hashlib.sha1(data).hexdigest()
+                bid = self._blob_ids.get(h)
+                if bid is None:
+                    row = self.conn.execute("SELECT id FROM blobs WHERE hash=?", (h,)).fetchone()
+                    if row:
+                        bid = row[0]
+                    else:
+                        bid = self._next_blob
+                        self._next_blob += 1
+                        self._blobs.append((bid, h, mime, data))
+                    self._blob_ids[h] = bid
+                blob_ids.append(bid)
+                blob_hashes.append(h)
+            hashed = json.dumps(_swap_blobs(snap.data, blob_hashes), sort_keys=True, default=str)
+            h = hashlib.sha1(hashed.encode()).hexdigest()
+            vid = self._value_ids.get(h)
+            if vid is not None:
+                return vid
+            row = self.conn.execute('SELECT id FROM "values" WHERE hash=?', (h,)).fetchone()
+            if row:
+                self._value_ids[h] = row[0]
+                return row[0]
+            vid = self._next_value
+            self._next_value += 1
+            data = _swap_blobs(snap.data, blob_ids, key="blob")
+            self._values.append((vid, h, data.get("kind"), data.get("type"), data.get("repr"),
+                                 json.dumps(data, default=str)))
+            self._value_ids[h] = vid
+            self._maybe_flush()
+            return vid
+
+    # calls / steps ------------------------------------------------------------
+    def add_call(self, row: dict) -> None:
+        with self.lock:
+            self._calls.append((
+                row["id"], self.run_id, row.get("parent_id"), row.get("node_id"), row.get("qualname"),
+                row.get("file"), row.get("line"), row.get("depth"), row.get("thread"), row.get("kind", "call"),
+                row.get("seq_start"), row.get("seq_end"), row.get("t_start"), row.get("t_end"),
+                json.dumps(row.get("args") or []), row.get("ret"), row.get("exc"),
+                row.get("yielded"), row.get("n_steps", 0), int(bool(row.get("truncated")))))
+            self._maybe_flush()
+
+    def add_steps(self, call_id: int, steps: list[tuple[int, int, list]]) -> None:
+        """steps: (line, seq, changes [[name, value_id], ...])"""
+        with self.lock:
+            for idx, (line, seq, changes) in enumerate(steps):
+                self._steps.append((call_id, idx, line, seq, json.dumps(changes) if changes else None))
+            self._maybe_flush()
+
+    def _maybe_flush(self) -> None:
+        if (len(self._calls) + len(self._steps) + len(self._values)) >= self.FLUSH_ROWS or len(self._blobs) >= 50:
+            self.flush()
+
+    def flush(self) -> None:
+        with self.lock:
+            c = self.conn
+            if self._blobs:
+                c.executemany("INSERT OR IGNORE INTO blobs VALUES (?,?,?,?)", self._blobs)
+                self._blobs.clear()
+            if self._values:
+                c.executemany('INSERT OR IGNORE INTO "values" VALUES (?,?,?,?,?,?)', self._values)
+                self._values.clear()
+            if self._calls:
+                c.executemany("INSERT OR REPLACE INTO calls VALUES "
+                              "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", self._calls)
+                self._calls.clear()
+            if self._steps:
+                c.executemany("INSERT OR REPLACE INTO steps VALUES (?,?,?,?,?)", self._steps)
+                self._steps.clear()
+            c.commit()
+
+    def close(self) -> None:
+        self.flush()
+        self.conn.close()
+
+
+def _swap_blobs(data, replacements, key: str = "$blob"):
+    """Replace ``{"$blob": i}`` markers with ``{key: replacements[i]}``."""
+    if isinstance(data, dict):
+        if "$blob" in data and isinstance(data["$blob"], int):
+            out = {k: v for k, v in data.items() if k != "$blob"}
+            out[key] = replacements[data["$blob"]]
+            return out
+        return {k: _swap_blobs(v, replacements, key) for k, v in data.items()}
+    if isinstance(data, list):
+        return [_swap_blobs(v, replacements, key) for v in data]
+    return data
+
+
+class TraceStore:
+    """Read side, used by the web server."""
+
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self.conn = connect(path)
+        self.conn.row_factory = sqlite3.Row
+        self.lock = threading.Lock()
+
+    def _all(self, sql, args=()):
+        with self.lock:
+            return [dict(r) for r in self.conn.execute(sql, args).fetchall()]
+
+    def _one(self, sql, args=()):
+        with self.lock:
+            r = self.conn.execute(sql, args).fetchone()
+            return dict(r) if r else None
+
+    # runs -------------------------------------------------------------------
+    def runs(self) -> list[dict]:
+        rows = self._all("SELECT r.*, (SELECT COUNT(*) FROM calls c WHERE c.run_id=r.id) AS n_calls "
+                         "FROM runs r ORDER BY r.id DESC")
+        for r in rows:
+            r["argv"] = json.loads(r["argv"] or "[]")
+            r["stats"] = json.loads(r["stats"] or "{}")
+        return rows
+
+    def latest_run(self) -> int | None:
+        r = self._one("SELECT MAX(id) AS id FROM runs")
+        return r["id"] if r else None
+
+    # aggregates -------------------------------------------------------------
+    def node_stats(self, run_id: int) -> dict[str, dict]:
+        rows = self._all(
+            "SELECT node_id, COUNT(*) AS calls, SUM(t_end - t_start) AS total_time, "
+            "SUM(CASE WHEN exc IS NOT NULL THEN 1 ELSE 0 END) AS errors "
+            "FROM calls WHERE run_id=? AND kind='call' GROUP BY node_id", (run_id,))
+        return {r.pop("node_id"): r for r in rows}
+
+    def runtime_edges(self, run_id: int) -> list[dict]:
+        return self._all(
+            "SELECT p.node_id AS source, c.node_id AS target, COUNT(*) AS count "
+            "FROM calls c JOIN calls p ON c.parent_id = p.id "
+            "WHERE c.run_id=? AND c.kind='call' GROUP BY p.node_id, c.node_id", (run_id,))
+
+    def line_hits(self, run_id: int, node_id: str) -> dict[int, int]:
+        rows = self._all(
+            "SELECT s.line AS line, COUNT(*) AS hits FROM steps s JOIN calls c ON s.call_id=c.id "
+            "WHERE c.run_id=? AND c.node_id=? GROUP BY s.line", (run_id, node_id))
+        return {r["line"]: r["hits"] for r in rows}
+
+    # calls ------------------------------------------------------------------
+    def calls(self, run_id: int, node_id: str | None = None, parent_id: int | None = None,
+              root_only: bool = False, limit: int = 200, offset: int = 0) -> list[dict]:
+        sql = "SELECT * FROM calls WHERE run_id=?"
+        args: list = [run_id]
+        if node_id is not None:
+            sql += " AND node_id=?"
+            args.append(node_id)
+        if parent_id is not None:
+            sql += " AND parent_id=?"
+            args.append(parent_id)
+        elif root_only:
+            sql += " AND parent_id IS NULL"
+        sql += " ORDER BY seq_start LIMIT ? OFFSET ?"
+        args += [limit, offset]
+        rows = self._all(sql, args)
+        return self._decorate(rows)
+
+    def count_calls(self, run_id: int, node_id: str | None = None) -> int:
+        if node_id is None:
+            r = self._one("SELECT COUNT(*) AS n FROM calls WHERE run_id=?", (run_id,))
+        else:
+            r = self._one("SELECT COUNT(*) AS n FROM calls WHERE run_id=? AND node_id=?", (run_id, node_id))
+        return r["n"] if r else 0
+
+    def calls_between(self, run_id: int, source: str, target: str, limit: int = 200) -> list[dict]:
+        rows = self._all(
+            "SELECT c.* FROM calls c JOIN calls p ON c.parent_id=p.id "
+            "WHERE c.run_id=? AND p.node_id=? AND c.node_id=? ORDER BY c.seq_start LIMIT ?",
+            (run_id, source, target, limit))
+        return self._decorate(rows)
+
+    def call(self, call_id: int) -> dict | None:
+        row = self._one("SELECT * FROM calls WHERE id=?", (call_id,))
+        if not row:
+            return None
+        row = self._decorate([row])[0]
+        row["n_children"] = self._one("SELECT COUNT(*) AS n FROM calls WHERE parent_id=?", (call_id,))["n"]
+        # path from the root for breadcrumbs
+        path = []
+        pid = row["parent_id"]
+        while pid is not None and len(path) < 200:
+            p = self._one("SELECT id, parent_id, node_id, qualname FROM calls WHERE id=?", (pid,))
+            if not p:
+                break
+            path.insert(0, {"id": p["id"], "node_id": p["node_id"], "qualname": p["qualname"]})
+            pid = p["parent_id"]
+        row["path"] = path
+        return row
+
+    def steps(self, call_id: int) -> list[dict]:
+        rows = self._all("SELECT idx, line, seq, changes FROM steps WHERE call_id=? ORDER BY idx", (call_id,))
+        ids = set()
+        for r in rows:
+            r["changes"] = json.loads(r["changes"]) if r["changes"] else []
+            ids.update(v for _, v in r["changes"])
+        summaries = self.value_summaries(ids)
+        for r in rows:
+            r["changes"] = [{"name": n, "value": summaries.get(v)} for n, v in r["changes"]]
+        # child calls are anchored to steps by sequence numbers
+        children = self._all("SELECT id, node_id, qualname, seq_start, ret, exc FROM calls "
+                             "WHERE parent_id=? ORDER BY seq_start", (call_id,))
+        return {"steps": rows, "children": children}
+
+    def _decorate(self, rows: list[dict]) -> list[dict]:
+        ids: set[int] = set()
+        for r in rows:
+            r["args"] = json.loads(r["args"] or "[]")
+            ids.update(v for _, v in r["args"] if v is not None)
+            for k in ("ret", "exc"):
+                if r.get(k) is not None:
+                    ids.add(r[k])
+        summaries = self.value_summaries(ids)
+        for r in rows:
+            r["args"] = [{"name": n, "value": summaries.get(v)} for n, v in r["args"]]
+            r["ret"] = summaries.get(r["ret"]) if r.get("ret") is not None else None
+            r["exc"] = summaries.get(r["exc"]) if r.get("exc") is not None else None
+            r["duration"] = (r["t_end"] - r["t_start"]) if r.get("t_end") is not None else None
+        return rows
+
+    # values -----------------------------------------------------------------
+    def value_summaries(self, ids) -> dict[int, dict]:
+        ids = [i for i in ids if i is not None]
+        out: dict[int, dict] = {}
+        for i in range(0, len(ids), 500):
+            chunk = ids[i:i + 500]
+            q = ",".join("?" * len(chunk))
+            for r in self._all(f'SELECT id, kind, type, repr, data FROM "values" WHERE id IN ({q})', chunk):
+                data = json.loads(r["data"])
+                s = {"id": r["id"], "kind": r["kind"], "type": r["type"], "repr": r["repr"]}
+                for k in ("shape", "dtype", "len", "device"):
+                    if k in data:
+                        s[k] = data[k]
+                if "image" in data:
+                    s["thumb"] = data["image"].get("blob")
+                out[r["id"]] = s
+        return out
+
+    def value(self, value_id: int) -> dict | None:
+        r = self._one('SELECT id, data FROM "values" WHERE id=?', (value_id,))
+        if not r:
+            return None
+        d = json.loads(r["data"])
+        d["id"] = r["id"]
+        return d
+
+    def blob(self, blob_id: int) -> tuple[str, bytes] | None:
+        r = self._one("SELECT mime, data FROM blobs WHERE id=?", (blob_id,))
+        return (r["mime"], r["data"]) if r else None

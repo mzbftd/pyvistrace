@@ -1,0 +1,69 @@
+import sys
+
+import pytest
+
+from pygraph.store import TraceStore
+from pygraph.tracer import run
+
+BACKENDS = ["settrace"] + (["monitoring"] if hasattr(sys, "monitoring") else [])
+
+
+@pytest.fixture(params=BACKENDS)
+def traced(request, sample_project, tmp_path):
+    db = tmp_path / "trace.db"
+    summary = run(str(sample_project / "main.py"), [], root=sample_project, db=db,
+                  backend=request.param, quiet=True)
+    assert summary["status"] == "ok", summary["error"]
+    return TraceStore(db), summary["run_id"]
+
+
+def _calls(store, run_id, node):
+    return store.calls(run_id, node_id=node)
+
+
+def test_calls_and_arguments(traced):
+    store, run_id = traced
+    (main,) = _calls(store, run_id, "main:main")
+    assert main["ret"]["kind"] == "sequence"
+    make = _calls(store, run_id, "pkg.util:make")[0]
+    assert make["args"][0]["name"] == "n"
+    assert make["args"][0]["value"]["repr"] == "3"
+    assert make["parent_id"] == main["id"]
+    inners = _calls(store, run_id, "pkg.util:make.<locals>.inner")
+    assert len(inners) == 3
+    inits = _calls(store, run_id, "pkg.geometry:Circle.__init__")
+    assert [c["args"][1]["value"]["repr"] for c in inits] == ["1", "2", "3"]
+
+
+def test_exception_recorded(traced):
+    store, run_id = traced
+    (risky,) = _calls(store, run_id, "pkg.util:risky")
+    assert risky["ret"] is None
+    assert risky["exc"]["kind"] == "exception"
+    assert "negative" in risky["exc"]["repr"]
+
+
+def test_generator_yields(traced):
+    store, run_id = traced
+    gens = _calls(store, run_id, "pkg.util:gen")
+    yielded = [c["ret"]["repr"] for c in gens if c.get("yielded")]
+    assert yielded == ["0", "1", "4"]
+
+
+def test_line_steps_and_locals(traced):
+    store, run_id = traced
+    (call,) = _calls(store, run_id, "pkg.geometry:total_area")
+    data = store.steps(call["id"])
+    steps = data["steps"]
+    assert steps, "line steps recorded"
+    changed = [(c["name"], c["value"]["repr"]) for s in steps for c in s["changes"] if c["value"]]
+    assert ("total", "0") in changed
+    assert any(name == "s" for name, _ in changed)
+    # three child calls to Circle.area, anchored by sequence numbers
+    assert len(data["children"]) == 3
+
+
+def test_runtime_edges(traced):
+    store, run_id = traced
+    edges = {(e["source"], e["target"]): e["count"] for e in store.runtime_edges(run_id)}
+    assert edges[("pkg.geometry:total_area", "pkg.geometry:Circle.area")] == 3

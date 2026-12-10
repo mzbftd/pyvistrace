@@ -1,0 +1,109 @@
+"""Command line: pygraph analyze | run | serve."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import threading
+import webbrowser
+from pathlib import Path
+
+from . import __version__
+
+
+def _cmd_analyze(ns) -> int:
+    from .analyzer import analyze_project
+    root = Path(ns.path).resolve()
+    project = analyze_project(root)
+    out = Path(ns.output) if ns.output else root / ".pygraph" / "structure.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(project.to_dict(), indent=1), encoding="utf-8")
+    counts: dict[str, int] = {}
+    for n in project.nodes.values():
+        counts[n.kind] = counts.get(n.kind, 0) + 1
+    summary = ", ".join(f"{v} {k}" for k, v in sorted(counts.items()))
+    print(f"{summary}; {len(project.call_edges)} static call edges -> {out}")
+    for mod, err in project.errors.items():
+        print(f"  warning: {mod}: {err}", file=sys.stderr)
+    return 0
+
+
+def _cmd_run(ns) -> int:
+    from .tracer import TraceLimits, run
+    from .values import Limits
+    limits = TraceLimits(
+        max_calls=ns.max_calls, max_steps_per_call=ns.max_steps, max_line_hits=ns.max_line_hits,
+        record_lines=not ns.no_lines, include=ns.include or [], exclude=ns.exclude or [],
+    )
+    vlimits = Limits(max_array_bytes=int(ns.max_array_mb * 2**20))
+    summary = run(ns.target, ns.args, root=ns.root, module=ns.module, db=ns.db, limits=limits,
+                  value_limits=vlimits, backend=ns.backend)
+    return 0 if summary["status"] == "ok" else 1
+
+
+def _cmd_serve(ns) -> int:
+    import uvicorn
+    from .server import create_app
+    from .tracer.runner import default_db
+    root = Path(ns.path).resolve()
+    db = Path(ns.db) if ns.db else default_db(root)
+    app = create_app(root, db)
+    url = f"http://{ns.host}:{ns.port}/"
+    print(f"[pygraph] serving {root} at {url}  (trace db: {db})", file=sys.stderr)
+    if not ns.no_browser:
+        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+    uvicorn.run(app, host=ns.host, port=ns.port, log_level="warning")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="pygraph", description=__doc__)
+    p.add_argument("--version", action="version", version=f"pygraph {__version__}")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    a = sub.add_parser("analyze", help="static structure of a project")
+    a.add_argument("path", nargs="?", default=".")
+    a.add_argument("-o", "--output", help="output JSON (default: <path>/.pygraph/structure.json)")
+    a.set_defaults(func=_cmd_analyze)
+
+    r = sub.add_parser("run", help="run a script or module and record calls, lines and values")
+    r.add_argument("-m", dest="module", action="store_true", help="TARGET is a module name")
+    r.add_argument("--root", help="project root (default: nearest folder with pyproject/.git/...)")
+    r.add_argument("--db", help="trace database (default: <root>/.pygraph/trace.db)")
+    r.add_argument("--include", action="append", help="additional path to trace (repeatable)")
+    r.add_argument("--exclude", action="append", help="path inside the root not to trace (repeatable)")
+    r.add_argument("--max-calls", type=int, default=200_000)
+    r.add_argument("--max-steps", type=int, default=2_000, help="recorded line steps per call")
+    r.add_argument("--max-line-hits", type=int, default=50, help="recorded executions of one line per call")
+    r.add_argument("--max-array-mb", type=float, default=16.0, help="raw array data kept for slicing")
+    r.add_argument("--no-lines", action="store_true", help="record calls only (faster)")
+    r.add_argument("--backend", choices=["monitoring", "settrace"], help=argparse.SUPPRESS)
+    r.add_argument("target")
+    r.add_argument("args", nargs=argparse.REMAINDER)
+    r.set_defaults(func=_cmd_run)
+
+    s = sub.add_parser("serve", help="open the web UI")
+    s.add_argument("path", nargs="?", default=".")
+    s.add_argument("--db", help="trace database (default: <path>/.pygraph/trace.db)")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--no-browser", action="store_true")
+    s.set_defaults(func=_cmd_serve)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    ns = build_parser().parse_args(argv)
+    if os.name == "nt":
+        try:
+            sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+            sys.stderr.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+        except Exception:
+            pass
+    return ns.func(ns)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
