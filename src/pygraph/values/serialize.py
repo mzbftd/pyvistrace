@@ -180,8 +180,9 @@ class Serializer:
         d = {"kind": "sequence", "type": tname, "repr": safe_repr(obj, L.max_repr), "len": n,
              "items": self._children(items, depth, blobs, seen | {id(obj)}),
              "truncated": n > L.max_items}
-        if dataclasses.is_dataclass(obj) is False and hasattr(obj, "_fields"):
-            d["fields"] = list(obj._fields)  # namedtuple
+        fields = getattr(type(obj), "_fields", None)  # namedtuple; looked up on the class only
+        if isinstance(fields, tuple) and not dataclasses.is_dataclass(obj):
+            d["fields"] = list(fields)
         return d
 
     def _mapping(self, obj, depth, blobs, seen, tname):
@@ -434,9 +435,15 @@ def _leaf(obj) -> dict:
     """A shallow entry: type and short repr only."""
     t = type(obj)
     d = {"kind": "leaf", "type": _type_name(t), "repr": safe_repr(obj, 120)}
-    shape = getattr(obj, "shape", None)
-    if shape is not None and isinstance(shape, tuple):
-        d["shape"] = list(shape)
+    # only look where arrays keep it: on the class. Asking the instance would
+    # create attributes on objects like unittest.mock.Mock.
+    if hasattr(type(obj), "shape"):
+        try:
+            shape = obj.shape
+        except Exception:
+            shape = None
+        if isinstance(shape, tuple):
+            d["shape"] = list(shape)
     return d
 
 

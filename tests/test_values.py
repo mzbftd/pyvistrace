@@ -161,3 +161,20 @@ def test_auto_colormap_needs_both_signs():
     assert auto_cmap(-1.0, 1.2) == "diverging"
     assert auto_cmap(-0.08, 1.07) == "viridis"   # noisy image
     assert auto_cmap(0.0, 5.0) == "viridis"
+
+
+def test_snapshot_does_not_create_attributes_on_mocks():
+    from unittest import mock
+    m = mock.Mock()
+    deep = [[[[m]]]]  # beyond max_depth: shallow "leaf" entry
+    snap(deep)
+    snap({"m": m})
+    snap(m)
+    assert m.mock_calls == [] and list(m._mock_children) == []
+
+
+def test_namedtuple_fields():
+    from collections import namedtuple
+    P = namedtuple("P", "x y")
+    d = snap(P(1, 2)).data
+    assert d["fields"] == ["x", "y"]
