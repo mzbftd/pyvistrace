@@ -10,6 +10,7 @@ import { layoutFlow, textWidth, type Route } from "./layout";
 import { ResetLayoutButton, useManualLayout } from "./manualLayout";
 import { resolveNode } from "../format";
 import { Splitter } from "../Splitter";
+import { ModuleViewToggle } from "../panels/ModuleViewToggle";
 
 const EDGE_COLOR: Record<string, string> = {
   raise: "#e5484d",
@@ -425,6 +426,7 @@ export function FunctionView() {
   return (
     <div className="function-view">
       <div className="fv-toolbar">
+        <ModuleViewToggle />
         <span className="fv-title">
           {detail.kind === "module" ? (
             <>
