@@ -61,3 +61,23 @@ def test_chains_split_at_the_first_visible_edge(tmp_path):
     assert chain[("main:b", "main:helper")] == chain[("main:run", "main:b")]
     assert chain[("main:run", "main:a")] != chain[("main:run", "main:b")]
     assert len(data["chains"]) == 2
+
+def test_generator_resumes_are_not_counted_as_calls(tmp_path):
+    from conftest import write_project
+
+    proj = write_project(tmp_path / "g", {"main.py": """
+        def gen():
+            for i in range(3):
+                yield i
+
+        def main():
+            return list(gen())
+
+        main()
+    """})
+    db = tmp_path / "t.db"
+    run(str(proj / "main.py"), [], root=proj, db=db, quiet=True)
+    c = TestClient(create_app(proj, db))
+    data = c.get("/api/runs/1/flows", params={"focus": "main"}).json()
+    (edge,) = [e for e in data["edges"] if (e["source"], e["target"]) == ("main:main", "main:gen")]
+    assert edge["count"] == 1

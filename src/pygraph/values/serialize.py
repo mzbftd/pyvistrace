@@ -274,7 +274,9 @@ class Serializer:
                     png, w, h_, info = rendered
                     blobs.append(("image/png", png))
                     d["image"] = {"$blob": len(blobs) - 1, "width": w, "height": h_, **info}
-            if arr.nbytes <= L.max_array_bytes and arr.ndim >= 1:
+            # raw data (for slicing) only near the top: arrays deep inside objects,
+            # e.g. a cache on self, would otherwise be copied on every method call
+            if depth <= 1 and arr.nbytes <= L.max_array_bytes and arr.ndim >= 1:
                 blobs.append(("application/x-npy+zlib", A.encode_npy(arr)))
                 d["data"] = {"$blob": len(blobs) - 1}
         elif arr.dtype.kind in "OUS":

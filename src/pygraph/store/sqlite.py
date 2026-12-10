@@ -271,11 +271,11 @@ class TraceStore:
             r = self._one("SELECT COUNT(*) AS n FROM calls WHERE run_id=? AND node_id=?", (run_id, node_id))
         return r["n"] if r else 0
 
-    def call_rows(self, run_id: int) -> list[tuple[int, int | None, str, int]]:
-        """(id, parent_id, node_id, seq_start) of every call, in execution order."""
+    def call_rows(self, run_id: int) -> list[tuple[int, int | None, str, int, str]]:
+        """(id, parent_id, node_id, seq_start, kind) of every call, in execution order."""
         with self.lock:
             return self.conn.execute(
-                "SELECT id, parent_id, node_id, seq_start FROM calls WHERE run_id=? ORDER BY seq_start",
+                "SELECT id, parent_id, node_id, seq_start, kind FROM calls WHERE run_id=? ORDER BY seq_start",
                 (run_id,)).fetchall()
 
     def calls_by_ids(self, ids: list[int]) -> list[dict]:

@@ -61,11 +61,16 @@ class _Lifter:
 MAX_CALL_IDS = 200  # per edge, for the inspector
 
 
-def compute_flows(project: Project, rows: list[tuple[int, int | None, str, int]], focus: str) -> dict:
-    """rows: (call id, parent id, node id, seq_start) of one run."""
+def compute_flows(project: Project, rows, focus: str) -> dict:
+    """rows: (call id, parent id, node id, seq_start, kind) of one run.
+
+    Generator/coroutine resumptions (kind "resume") are not counted as calls,
+    but stay in the parent chain so calls made while resumed are attributed.
+    """
     lift = _Lifter(project, focus)
     items = lift.items
-    calls = {cid: (parent, node, seq) for cid, parent, node, seq in rows}
+    calls = {r[0]: (r[1], r[2], r[3]) for r in rows}
+    kinds = {r[0]: (r[4] if len(r) > 4 else "call") for r in rows}
 
     def visible(cid: int) -> bool:
         """Is the edge caller -> cid drawn in this view?"""
@@ -98,7 +103,7 @@ def compute_flows(project: Project, rows: list[tuple[int, int | None, str, int]]
     chains: dict[tuple, dict] = {}
     edges: dict[tuple, dict] = {}
     for cid, (parent, node, seq) in calls.items():
-        if parent is None or parent not in calls:
+        if parent is None or parent not in calls or kinds[cid] != "call":
             continue
         pnode = calls[parent][1]
         rs, rt = lift.rep(pnode), lift.rep(node)

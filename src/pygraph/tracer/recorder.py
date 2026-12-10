@@ -55,7 +55,7 @@ class CodeInfo:
 class _Active:
     __slots__ = ("call_id", "code", "frame", "info", "depth", "parent_id", "steps", "fps",
                  "last_line", "last_seq", "line_hits", "n_steps", "truncated", "t_start",
-                 "seq_start", "args", "kind")
+                 "seq_start", "args", "kind", "stale")
 
     def __init__(self):
         self.steps: list = []
@@ -65,6 +65,7 @@ class _Active:
         self.truncated = False
         self.last_line = None
         self.last_seq = None
+        self.stale = False  # fingerprints outdated after unrecorded (throttled) lines
 
 
 class Recorder:
@@ -269,13 +270,18 @@ class Recorder:
         act.line_hits[line] = hits
         if hits > self.limits.max_line_hits:
             throttled = True
-        prev_recorded = act.last_line is not None
-        changes = self._diff(act, frame, snapshot=prev_recorded)
-        if prev_recorded:
-            act.steps.append((act.last_line, act.last_seq, changes))
+        if act.last_line is not None:
+            # attribute what the previous (recorded) line changed
+            act.steps.append((act.last_line, act.last_seq, self._diff(act, frame, snapshot=True)))
             act.n_steps += 1
+        elif act.stale and not throttled:
+            # back from unrecorded lines: take a fresh baseline instead of having
+            # compared all locals after every one of them
+            act.fps = self._fps(frame, act.info)
+            act.stale = False
         if throttled:
             act.truncated = True
+            act.stale = True
             act.last_line = None
         else:
             act.last_line = line
