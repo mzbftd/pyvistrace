@@ -142,7 +142,7 @@ def create_app(root: str | Path, db: str | Path) -> FastAPI:
         try:
             id_list = [int(x) for x in ids.split(",") if x.strip()][:1000]
         except ValueError:
-            raise HTTPException(400, "ids must be comma separated integers")
+            raise HTTPException(400, "ids must be comma separated integers") from None
         return store_or_404().calls_by_ids(id_list)
 
     @app.get("/api/calls/{call_id}")
@@ -175,7 +175,7 @@ def create_app(root: str | Path, db: str | Path) -> FastAPI:
         try:
             from ..values import arrays as A
         except ImportError:
-            raise HTTPException(501, "numpy is required to render arrays")
+            raise HTTPException(501, "numpy is required to render arrays") from None
         arr = state.array_cache.get(blob_id)
         if arr is None:
             b = store_or_404().blob(blob_id)
@@ -195,7 +195,7 @@ def create_app(root: str | Path, db: str | Path) -> FastAPI:
             result = A.render_selection(arr, sel, mode, cmap, channel_axis)
             sub = arr[A.parse_selection(sel, arr.ndim)]
         except (ValueError, IndexError, TypeError) as exc:
-            raise HTTPException(400, str(exc))
+            raise HTTPException(400, str(exc)) from None
         if result is None:
             raise HTTPException(400, "nothing to render")
         png, w, h, info_ = result
@@ -211,7 +211,7 @@ def create_app(root: str | Path, db: str | Path) -> FastAPI:
         try:
             sub = arr[A.parse_selection(sel, arr.ndim)]
         except (ValueError, IndexError, TypeError) as exc:
-            raise HTTPException(400, str(exc))
+            raise HTTPException(400, str(exc)) from None
         if sub.ndim > 2:
             raise HTTPException(400, "select at most 2 dimensions")
         if sub.dtype.kind == "c":

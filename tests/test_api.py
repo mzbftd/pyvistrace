@@ -46,7 +46,7 @@ def test_edge_calls(client):
 
 
 def test_array_render(tmp_path):
-    np = pytest.importorskip("numpy")
+    pytest.importorskip("numpy")
     from conftest import write_project
     proj = write_project(tmp_path / "arr", {"main.py": """
         import numpy as np
@@ -73,7 +73,7 @@ def test_array_render(tmp_path):
 
 
 def test_value_uses_follow_data_between_calls(tmp_path):
-    np = pytest.importorskip("numpy")
+    pytest.importorskip("numpy")
     from conftest import write_project
     proj = write_project(tmp_path / "flow", {"main.py": """
         import numpy as np

@@ -151,24 +151,6 @@ function CallInspector({ id }: { id: number }) {
           {call.args.map((a) => <ValueRow key={a.name} name={a.name} v={a.value} />)}
         </>
       )}
-      <h4>
-        {call.exc?.type === "GeneratorExit"
-          ? "Out: closed"
-          : call.exc
-            ? "Out: raised"
-            : call.yielded
-              ? "Out: yielded"
-              : call.ret
-                ? "Out: returned"
-                : "Out: unfinished"}
-      </h4>
-      {call.exc ? (
-        <ValueRow name="exception" v={call.exc} defaultOpen={call.exc.type !== "GeneratorExit"} />
-      ) : call.ret ? (
-        <ValueRow name={call.yielded ? "yielded" : "return"} v={call.ret} />
-      ) : (
-        <div className="muted">The program ended before this call returned.</div>
-      )}
       {isActive && steps && (
         <>
           <h4>
@@ -195,6 +177,25 @@ function CallInspector({ id }: { id: number }) {
         </>
       )}
       {(call.n_children ?? 0) > 0 && <ChildCalls call={call} />}
+      {/* the call's result last: in -> what happens -> out */}
+      <h4>
+        {call.exc?.type === "GeneratorExit"
+          ? "Out: closed"
+          : call.exc
+            ? "Out: raised"
+            : call.yielded
+              ? "Out: yielded"
+              : call.ret
+                ? "Out: returned"
+                : "Out: unfinished"}
+      </h4>
+      {call.exc ? (
+        <ValueRow name="exception" v={call.exc} defaultOpen={call.exc.type !== "GeneratorExit"} />
+      ) : call.ret ? (
+        <ValueRow name={call.yielded ? "yielded" : "return"} v={call.ret} />
+      ) : (
+        <div className="muted">The program ended before this call returned.</div>
+      )}
     </div>
   );
 }
