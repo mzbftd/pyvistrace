@@ -170,6 +170,14 @@ function ModuleViewToggle() {
 
 function Main() {
   const { project, error, focus, codeView } = useApp();
+  // tab title: what is open, and in which project
+  useEffect(() => {
+    if (!project || !focus) return;
+    const root = project.nodes[project.root_id];
+    const n = project.nodes[focus];
+    const here = n && focus !== project.root_id ? `${displayName(n)} · ` : "";
+    document.title = `${here}${root?.name ?? "project"} · pygraph`;
+  }, [project, focus]);
   // start sizes follow the window, so laptops keep room for the graph
   const [sideW, setSideW] = useState(() => Math.round(Math.min(260, Math.max(180, window.innerWidth * 0.15))));
   const [inspW, setInspW] = useState(() => Math.round(Math.min(440, Math.max(300, window.innerWidth * 0.27))));
