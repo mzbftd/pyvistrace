@@ -117,7 +117,9 @@ class Recorder:
             return None
         qual = getattr(code, "co_qualname", name)
         node_id = None
-        if self.project is not None:
+        # Module code is identified by its name: a def on line 1 shares the
+        # (file, first line) key with the module itself.
+        if self.project is not None and name != "<module>":
             node_id = self.project.lookup_code(fn, code.co_firstlineno)
         if path.startswith(self.root_norm):
             mod_id = module_id_for(Path(path), Path(self.root_norm))

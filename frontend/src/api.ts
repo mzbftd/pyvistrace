@@ -72,6 +72,27 @@ export interface Run {
   n_calls: number;
 }
 
+export interface FlowChain {
+  index: number;
+  source: string | null;
+  target: string;
+  calls: number;
+}
+
+export interface FlowEdge {
+  source: string;
+  target: string;
+  chain: number;
+  count: number;
+  pairs: [string, string][];
+  call_ids: number[];
+}
+
+export interface Flows {
+  chains: FlowChain[];
+  edges: FlowEdge[];
+}
+
 export interface NodeStat {
   calls: number;
   total_time: number;
@@ -195,6 +216,8 @@ export const api = {
     get<{ items: Call[]; total: number | null }>(`/api/runs/${run}/calls${q(opts)}`),
   edgeCalls: (run: number, source: string, target: string) =>
     get<Call[]>(`/api/runs/${run}/edge${q({ source, target })}`),
+  flows: (run: number, focus: string) => get<Flows>(`/api/runs/${run}/flows${q({ focus })}`),
+  callsByIds: (ids: number[]) => get<Call[]>(`/api/calls${q({ ids: ids.join(",") })}`),
   call: (id: number) => get<Call>(`/api/calls/${id}`),
   steps: (id: number) => get<StepsResponse>(`/api/calls/${id}/steps`),
   value: (id: number) => {

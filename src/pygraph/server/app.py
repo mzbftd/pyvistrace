@@ -13,6 +13,7 @@ from .. import __version__
 from ..analyzer.cfg import build_cfg
 from ..analyzer.structure import Project, analyze_project
 from ..store.sqlite import TraceStore
+from .flows import compute_flows
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "web" / "static"
 
@@ -25,6 +26,7 @@ class State:
         self._store: TraceStore | None = None
         self._lock = threading.Lock()
         self.array_cache: dict = {}
+        self.flow_cache: dict = {}  # (run, focus) -> flows
 
     @property
     def project(self) -> Project:
@@ -65,6 +67,7 @@ def create_app(root: str | Path, db: str | Path) -> FastAPI:
     def project(refresh: bool = False):
         if refresh:
             state.refresh()
+            state.flow_cache.clear()
         return state.project.to_dict()
 
     @app.get("/api/node")
@@ -115,6 +118,28 @@ def create_app(root: str | Path, db: str | Path) -> FastAPI:
     @app.get("/api/runs/{run_id}/edge")
     def edge(run_id: int, source: str, target: str, limit: int = Query(200, le=5000)):
         return store_or_404().calls_between(run_id, source, target, limit)
+
+    @app.get("/api/runs/{run_id}/flows")
+    def flows(run_id: int, focus: str):
+        """Runtime edges between the children of `focus`, grouped into call chains."""
+        if focus not in state.project.nodes:
+            raise HTTPException(404, f"unknown node {focus}")
+        key = (run_id, focus)
+        cached = state.flow_cache.get(key)
+        if cached is None:
+            cached = compute_flows(state.project, store_or_404().call_rows(run_id), focus)
+            state.flow_cache[key] = cached
+            while len(state.flow_cache) > 64:
+                state.flow_cache.pop(next(iter(state.flow_cache)))
+        return cached
+
+    @app.get("/api/calls")
+    def calls_by_ids(ids: str):
+        try:
+            id_list = [int(x) for x in ids.split(",") if x.strip()][:1000]
+        except ValueError:
+            raise HTTPException(400, "ids must be comma separated integers")
+        return store_or_404().calls_by_ids(id_list)
 
     @app.get("/api/calls/{call_id}")
     def call(call_id: int):

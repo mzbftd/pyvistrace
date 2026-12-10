@@ -24,7 +24,7 @@ export async function layout(
     layoutOptions: {
       "elk.algorithm": "layered",
       "elk.direction": direction,
-      "elk.layered.spacing.nodeNodeBetweenLayers": direction === "DOWN" ? "34" : "90",
+      "elk.layered.spacing.nodeNodeBetweenLayers": direction === "DOWN" ? "34" : "140",
       "elk.spacing.nodeNode": direction === "DOWN" ? "26" : "28",
       "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
       "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",

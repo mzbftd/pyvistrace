@@ -4,7 +4,7 @@ import { api, type Overview, type Project, type Run, type ValueSummary } from ".
 export type Selection =
   | { type: "node"; id: string }
   | { type: "call"; id: number }
-  | { type: "edge"; pairs: [string, string][]; from: string; to: string }
+  | { type: "edge"; pairs: [string, string][]; from: string; to: string; callIds?: number[]; chain?: number }
   | { type: "value"; value: ValueSummary; title: string }
   | null;
 

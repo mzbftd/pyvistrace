@@ -1,15 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Background, Controls, Handle, MarkerType, MiniMap, Position, ReactFlow,
-  type Edge, type Node, type NodeProps,
+  Background, BaseEdge, Controls, EdgeLabelRenderer, Handle, MarkerType, MiniMap, Position, ReactFlow,
+  type Edge, type EdgeProps, type Node, type NodeProps,
 } from "@xyflow/react";
-import type { PNode, Project, Overview } from "../api";
+import { api, type FlowChain, type PNode, type Project, type Overview } from "../api";
 import { useApp } from "../state";
+import { useAsync } from "../hooks";
 import { KIND_ICON, KIND_LABEL, ancestry, displayName, fmtDuration, isFlowKind, resolveNode } from "../format";
 import { layout, textWidth } from "./layout";
 
-const RUNTIME = "#338ced";
+/**
+ * Chain colours. Only three hues stay distinguishable for every pair on a
+ * graph, also with colour-vision deficiencies (validated all-pairs on the dark
+ * surface). Later chains are grey; every runtime edge also carries its chain
+ * letter, and hovering highlights a whole chain.
+ */
+const CHAIN_COLORS = ["#338ced", "#e76624", "#00a888"];
+const CHAIN_OTHER = "#a3abb8";
 const STATIC = "#6b7280";
+
+export const chainColor = (i: number) => CHAIN_COLORS[i] ?? CHAIN_OTHER;
+export const chainLetter = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : `${i + 1}`);
 
 interface ItemData extends Record<string, unknown> {
   node: PNode;
@@ -31,14 +42,14 @@ function ItemNode({ data }: NodeProps<Node<ItemData>>) {
   return (
     <div
       className={`arch-node kind-${n.kind}${data.ghost ? " ghost" : ""}${data.dim ? " dim" : ""}${data.selected ? " selected" : ""}`}
-      title={n.doc ?? n.id}
+      title={`${n.id}${n.doc ? `\n\n${n.doc}` : ""}`}
     >
       <Handle type="target" position={Position.Left} />
       <div className="arch-node-head">
         <span className="kind-icon">{KIND_ICON[n.kind]}</span>
         <span className="arch-name">{displayName(n)}</span>
       </div>
-      <div className="arch-sub">{sub.length > 48 ? sub.slice(0, 47) + "…" : sub}</div>
+      <div className="arch-sub">{sub}</div>
       {data.calls > 0 && (
         <div className="arch-badges">
           <span className="badge">{data.calls.toLocaleString()} calls</span>
@@ -51,15 +62,55 @@ function ItemNode({ data }: NodeProps<Node<ItemData>>) {
   );
 }
 
-const nodeTypes = { item: ItemNode };
-
-interface Lifted {
-  source: string;
-  target: string;
-  count: number;
-  isStatic: boolean;
-  pairs: Map<string, [string, string]>;
+interface FlowEdgeData extends Record<string, unknown> {
+  color: string;
+  width: number;
+  offset: number;
+  label: string | null;
+  dashed: boolean;
+  dim: boolean;
+  emphasis: boolean;
 }
+
+/** Bezier edge bowed sideways by `offset`, so parallel chains stay apart. */
+function FlowEdgeView({ id, sourceX, sourceY, targetX, targetY, data, markerEnd }: EdgeProps<Edge<FlowEdgeData>>) {
+  const d = data!;
+  const dx = Math.max(40, Math.abs(targetX - sourceX) / 2);
+  const o = d.offset * 1.4;
+  const path = `M${sourceX},${sourceY} C${sourceX + dx},${sourceY + o} ${targetX - dx},${targetY + o} ${targetX},${targetY}`;
+  const lx = (sourceX + targetX) / 2;
+  const ly = (sourceY + targetY) / 2 + 0.75 * o;
+  return (
+    <>
+      <BaseEdge
+        id={id}
+        path={path}
+        markerEnd={markerEnd}
+        interactionWidth={16}
+        style={{
+          stroke: d.color,
+          strokeWidth: d.emphasis ? d.width + 1.5 : d.width,
+          strokeDasharray: d.dashed ? "5 4" : undefined,
+          opacity: d.dim ? 0.12 : 1,
+          transition: "opacity 120ms",
+        }}
+      />
+      {d.label && (
+        <EdgeLabelRenderer>
+          <div
+            className={`flow-label${d.dim ? " dim" : ""}`}
+            style={{ transform: `translate(-50%, -50%) translate(${lx}px, ${ly}px)`, borderColor: d.color }}
+          >
+            {d.label}
+          </div>
+        </EdgeLabelRenderer>
+      )}
+    </>
+  );
+}
+
+const nodeTypes = { item: ItemNode };
+const edgeTypes = { flow: FlowEdgeView };
 
 /**
  * Which item represents a node at this zoom level: inside the focus it is the
@@ -94,40 +145,91 @@ function descendantsStats(project: Project, id: string, overview: Overview | nul
   return { calls, time: hasTime ? time : null, errors };
 }
 
+interface ViewEdge {
+  source: string;
+  target: string;
+  chain: number | null; // null = static only
+  count: number;
+  pairs: [string, string][];
+  callIds: number[];
+}
+
+function ChainLegend({ chains, project, active, pinned, onHover, onPin }: {
+  chains: FlowChain[]; project: Project; active: number | null; pinned: number | null;
+  onHover: (i: number | null) => void; onPin: (i: number) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  if (chains.length < 2) return null;
+  const shown = expanded ? chains : chains.slice(0, 8);
+  const name = (id: string | null) => (id ? displayName(project.nodes[id]) : "program start");
+  return (
+    <div className="chain-legend" onMouseLeave={() => onHover(null)}>
+      <div className="chain-legend-title">Call chains <span className="muted">(hover or click)</span></div>
+      {shown.map((c) => (
+        <div
+          key={c.index}
+          className={`chain-row${active === c.index ? " on" : ""}${active !== null && active !== c.index ? " off" : ""}${pinned === c.index ? " pinned" : ""}`}
+          onMouseEnter={() => onHover(c.index)}
+          onClick={() => onPin(c.index)}
+          title={`${c.calls.toLocaleString()} calls in this chain`}
+        >
+          <span className="chain-swatch" style={{ background: chainColor(c.index) }} />
+          <b>{chainLetter(c.index)}</b>
+          <span className="chain-name">{name(c.source)} → {name(c.target)}</span>
+        </div>
+      ))}
+      {chains.length > 8 && (
+        <button className="link" onClick={() => setExpanded(!expanded)}>
+          {expanded ? "less" : `+${chains.length - 8} more`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function ArchitectureView() {
-  const { project, focus, overview, setFocus, select, selection } = useApp();
+  const { project, focus, overview, runId, setFocus, select, selection } = useApp();
   const [positions, setPositions] = useState<Record<string, { x: number; y: number }> | null>(null);
+  const [hoverChain, setHoverChain] = useState<number | null>(null);
+  const [pinnedChain, setPinnedChain] = useState<number | null>(null);
+  const { data: flows } = useAsync(() => (runId !== null && focus ? api.flows(runId, focus) : null), [runId, focus]);
+
+  useEffect(() => {
+    setPinnedChain(null);
+    setHoverChain(null);
+  }, [focus, runId]);
 
   const model = useMemo(() => {
     if (!project || !focus) return null;
     const focusNode = project.nodes[focus];
     const focusAnc = ancestry(project, focus);
     const items = new Set(focusNode.children.filter((c) => project.nodes[c]?.kind !== "lambda"));
-    const lifted = new Map<string, Lifted>();
     const ghosts = new Set<string>();
-    const add = (s: string, t: string, count: number, isStatic: boolean) => {
-      const rs = representative(project, focusAnc, s);
-      const rt = representative(project, focusAnc, t);
-      if (!rs || !rt || rs === rt) return;
-      const sIn = items.has(rs), tIn = items.has(rt);
-      if (!sIn && !tIn) return;
-      if (rs === focus || rt === focus) return;
-      if (!sIn) ghosts.add(rs);
-      if (!tIn) ghosts.add(rt);
+    const edges: ViewEdge[] = [];
+    const runtimePairs = new Set<string>();
+    for (const e of flows?.edges ?? []) {
+      for (const id of [e.source, e.target]) if (!items.has(id) && project.nodes[id]) ghosts.add(id);
+      runtimePairs.add(`${e.source}→${e.target}`);
+      edges.push({ source: e.source, target: e.target, chain: e.chain, count: e.count, pairs: e.pairs, callIds: e.call_ids });
+    }
+    // static edges only where nothing was observed at runtime
+    const statics = new Map<string, ViewEdge>();
+    for (const e of project.call_edges) {
+      const rs = representative(project, focusAnc, e.source);
+      const rt = representative(project, focusAnc, e.target);
+      if (!rs || !rt || rs === rt || rs === focus || rt === focus) continue;
+      if (!items.has(rs) && !items.has(rt)) continue;
       const key = `${rs}→${rt}`;
-      let e = lifted.get(key);
-      if (!e) {
-        e = { source: rs, target: rt, count: 0, isStatic: false, pairs: new Map() };
-        lifted.set(key, e);
-      }
-      e.count += count;
-      e.isStatic ||= isStatic;
-      e.pairs.set(`${s}→${t}`, [s, t]);
-    };
-    for (const e of project.call_edges) add(e.source, e.target, 0, true);
-    for (const e of overview?.edges ?? []) add(e.source, e.target, e.count ?? 0, false);
-    return { items: [...items], ghosts: [...ghosts], edges: [...lifted.values()] };
-  }, [project, focus, overview]);
+      if (runtimePairs.has(key)) continue;
+      if (!items.has(rs)) ghosts.add(rs);
+      if (!items.has(rt)) ghosts.add(rt);
+      let s = statics.get(key);
+      if (!s) statics.set(key, (s = { source: rs, target: rt, chain: null, count: 0, pairs: [], callIds: [] }));
+      s.pairs.push([e.source, e.target]);
+    }
+    edges.push(...statics.values());
+    return { items: [...items], ghosts: [...ghosts], edges, chains: flows?.chains ?? [] };
+  }, [project, focus, flows]);
 
   useEffect(() => {
     if (!model || !project) return;
@@ -136,10 +238,14 @@ export function ArchitectureView() {
     const ids = [...model.items, ...model.ghosts];
     const lnodes = ids.map((id) => {
       const n = project.nodes[id];
-      const sub = n.signature ?? "";
-      return { id, width: Math.min(340, Math.max(170, textWidth(displayName(n), 8.4) + 60, textWidth(sub, 6.6) + 24)), height: 74 };
+      const sub = (n.signature ?? "").length;
+      const width = Math.min(320, Math.max(180, textWidth(displayName(n), 8.4) + 60, Math.min(sub, 40) * 6.6 + 24));
+      const lines = Math.ceil((sub * 6.6) / (width - 24)) || 1;
+      return { id, width, height: 58 + 14 * Math.min(3, lines) };
     });
-    layout(lnodes, model.edges.map((e, i) => ({ id: `e${i}`, source: e.source, target: e.target })), "RIGHT")
+    const unique = new Map<string, { source: string; target: string }>();
+    for (const e of model.edges) unique.set(`${e.source}→${e.target}`, e);
+    layout(lnodes, [...unique.values()].map((e, i) => ({ id: `e${i}`, ...e })), "RIGHT")
       .then((p) => !cancelled && setPositions(p))
       .catch(() => !cancelled && setPositions({}));
     return () => {
@@ -147,16 +253,29 @@ export function ArchitectureView() {
     };
   }, [model, project]);
 
-  const selectedId = selection?.type === "node" ? selection.id : null;
-  const connected = useMemo(() => {
-    if (!selectedId || !model) return null;
-    const s = new Set([selectedId]);
-    for (const e of model.edges) {
-      if (e.source === selectedId) s.add(e.target);
-      if (e.target === selectedId) s.add(e.source);
+  const shownIds = useMemo(() => new Set(model ? [...model.items, ...model.ghosts] : []), [model]);
+  // Selecting the node that was just opened must not grey out its children:
+  // only dim when the selected node is visible in this graph.
+  const selectedId = selection?.type === "node" && shownIds.has(selection.id) ? selection.id : null;
+  const activeChain = pinnedChain ?? hoverChain;
+
+  const highlight = useMemo(() => {
+    if (!model) return null;
+    if (activeChain !== null) {
+      const s = new Set<string>();
+      for (const e of model.edges) if (e.chain === activeChain) { s.add(e.source); s.add(e.target); }
+      return s;
     }
-    return s;
-  }, [selectedId, model]);
+    if (selectedId) {
+      const s = new Set([selectedId]);
+      for (const e of model.edges) {
+        if (e.source === selectedId) s.add(e.target);
+        if (e.target === selectedId) s.add(e.source);
+      }
+      return s;
+    }
+    return null;
+  }, [model, activeChain, selectedId]);
 
   if (!project || !focus || !model) return null;
   if (!positions) return <div className="center-msg">Laying out…</div>;
@@ -177,71 +296,106 @@ export function ArchitectureView() {
         time: st.time,
         errors: st.errors,
         childCount: project.nodes[id].children.filter((c) => project.nodes[c]?.kind !== "lambda").length,
-        dim: connected !== null && !connected.has(id),
+        dim: highlight !== null && !highlight.has(id),
         selected: id === selectedId,
       },
     };
   });
+
+  // spread parallel edges between the same two nodes
+  const groups = new Map<string, number[]>();
+  model.edges.forEach((e, i) => {
+    const k = [e.source, e.target].sort().join("↔");
+    groups.set(k, [...(groups.get(k) ?? []), i]);
+  });
   const maxCount = Math.max(1, ...model.edges.map((e) => e.count));
-  const edges: Edge[] = model.edges.map((e, i) => {
-    const runtime = e.count > 0;
-    const dim = connected !== null && !(connected.has(e.source) && connected.has(e.target) && (e.source === selectedId || e.target === selectedId));
-    const color = runtime ? RUNTIME : STATIC;
+  const edges: Edge<FlowEdgeData>[] = model.edges.map((e, i) => {
+    const k = [e.source, e.target].sort().join("↔");
+    const group = groups.get(k)!;
+    const pos = group.indexOf(i);
+    const offset = (pos - (group.length - 1) / 2) * 14;
+    const runtime = e.chain !== null;
+    const color = runtime ? chainColor(e.chain!) : STATIC;
+    let dim = false;
+    if (activeChain !== null) dim = e.chain !== activeChain;
+    else if (selectedId) dim = e.source !== selectedId && e.target !== selectedId;
     return {
       id: `e${i}`,
+      type: "flow",
       source: e.source,
       target: e.target,
-      label: runtime ? `${e.count.toLocaleString()}×` : undefined,
-      data: { pairs: [...e.pairs.values()] },
-      style: {
-        stroke: color,
-        strokeWidth: runtime ? 1.5 + 3 * Math.log1p(e.count) / Math.log1p(maxCount) : 1.2,
-        strokeDasharray: runtime ? undefined : "5 4",
-        opacity: dim ? 0.15 : 1,
+      data: {
+        color,
+        width: runtime ? 1.6 + 2.6 * Math.log1p(e.count) / Math.log1p(maxCount) : 1.2,
+        offset,
+        label: runtime ? `${chainLetter(e.chain!)} · ${e.count.toLocaleString()}×` : null,
+        dashed: !runtime,
+        dim,
+        emphasis: activeChain !== null && e.chain === activeChain,
+        edge: e,
       },
-      labelStyle: { fill: "#d1d5db", fontSize: 11 },
-      labelBgStyle: { fill: "#1f2228" },
       markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
-      interactionWidth: 18,
     };
   });
 
   return (
-    <ReactFlow
-      key={focus}
-      nodes={nodes}
-      edges={edges}
-      nodeTypes={nodeTypes}
-      fitView
-      fitViewOptions={{ padding: 0.15, maxZoom: 1.2 }}
-      minZoom={0.05}
-      nodesConnectable={false}
-      onNodeClick={(_, n) => select({ type: "node", id: n.id })}
-      onNodeDoubleClick={(_, n) => {
-        const pn = project.nodes[n.id];
-        if (pn.children.length || isFlowKind(pn.kind)) setFocus(n.id);
-      }}
-      onEdgeClick={(_, e) =>
-        select({
-          type: "edge",
-          pairs: (e.data as { pairs: [string, string][] }).pairs,
-          from: e.source,
-          to: e.target,
-        })
-      }
-      onPaneClick={() => select(null)}
-      proOptions={{ hideAttribution: true }}
-    >
-      <Background color="#2a2e36" gap={22} />
-      <Controls showInteractive={false} />
-      <MiniMap
-        pannable
-        zoomable
-        nodeColor={(n) => ((n.data as ItemData).ghost ? "#4b5260" : "#7d8796")}
-        nodeBorderRadius={4}
-        bgColor="#16181d"
-        maskColor="rgba(15,17,21,0.55)"
+    <div className="arch-wrap">
+      <ReactFlow
+        key={focus}
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        fitView
+        fitViewOptions={{ padding: 0.15, maxZoom: 1.2 }}
+        minZoom={0.05}
+        nodesConnectable={false}
+        onNodeClick={(_, n) => select({ type: "node", id: n.id })}
+        onNodeDoubleClick={(_, n) => {
+          const pn = project.nodes[n.id];
+          if (pn.children.length || isFlowKind(pn.kind)) setFocus(n.id);
+        }}
+        onEdgeMouseEnter={(_, e) => {
+          const ve = (e.data as unknown as { edge: ViewEdge }).edge;
+          if (ve.chain !== null) setHoverChain(ve.chain);
+        }}
+        onEdgeMouseLeave={() => setHoverChain(null)}
+        onEdgeClick={(_, e) => {
+          const ve = (e.data as unknown as { edge: ViewEdge }).edge;
+          select({
+            type: "edge",
+            pairs: ve.pairs,
+            from: ve.source,
+            to: ve.target,
+            callIds: ve.chain !== null ? ve.callIds : undefined,
+            chain: ve.chain ?? undefined,
+          });
+        }}
+        onPaneClick={() => {
+          select(null);
+          setPinnedChain(null);
+        }}
+        proOptions={{ hideAttribution: true }}
+      >
+        <Background color="#2a2e36" gap={22} />
+        <Controls showInteractive={false} />
+        <MiniMap
+          pannable
+          zoomable
+          nodeColor={(n) => ((n.data as ItemData).ghost ? "#4b5260" : "#7d8796")}
+          nodeBorderRadius={4}
+          bgColor="#16181d"
+          maskColor="rgba(15,17,21,0.55)"
+        />
+      </ReactFlow>
+      <ChainLegend
+        chains={model.chains}
+        project={project}
+        active={activeChain}
+        pinned={pinnedChain}
+        onHover={setHoverChain}
+        onPin={(i) => setPinnedChain((p) => (p === i ? null : i))}
       />
-    </ReactFlow>
+    </div>
   );
 }

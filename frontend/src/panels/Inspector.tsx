@@ -4,6 +4,7 @@ import { useApp } from "../state";
 import { childrenAtStep, localsAt, useAsync, useCall, useSteps } from "../hooks";
 import { KIND_ICON, KIND_LABEL, callLabel, displayName, fmtDuration, isFlowKind, resolveNode } from "../format";
 import { ValueById, ValueChip, ValueRow } from "../values/ValueView";
+import { chainColor, chainLetter } from "../graph/ArchitectureView";
 
 function NodeLink({ id }: { id: string }) {
   const { project, setFocus, select } = useApp();
@@ -191,28 +192,73 @@ function EdgeCalls({ source, target }: { source: string; target: string }) {
   );
 }
 
-function EdgeInspector({ pairs, from, to }: { pairs: [string, string][]; from: string; to: string }) {
+/** The calls of one chain along one edge, grouped by the functions involved. */
+function ChainCalls({ callIds }: { callIds: number[] }) {
+  const { project, openCall } = useApp();
+  const { data, error } = useAsync(() => api.callsByIds(callIds), [callIds.join(",")]);
+  if (!project) return null;
+  if (error) return <div className="error">{error}</div>;
+  if (!data) return <div className="muted">loading…</div>;
+  return (
+    <div className="edge-pair">
+      {data.map((c) => (
+        <div key={c.id} className="edge-call" onClick={() => openCall(c.id, resolveNode(project, c.node_id) ?? c.node_id)}>
+          <div className="edge-fn">
+            ƒ {callLabel(project, c)} <span className="muted">#{c.id}</span>
+          </div>
+          <div className="edge-in">
+            {c.args.filter((a) => a.name !== "self").map((a) => (
+              <span key={a.name} className="arg"><span className="vname">{a.name}</span>=<ValueChip v={a.value} /></span>
+            ))}
+          </div>
+          <div className="edge-out">
+            → {c.exc ? <ValueChip v={c.exc} /> : <ValueChip v={c.ret} />}
+          </div>
+        </div>
+      ))}
+      {callIds.length >= 200 && <div className="muted">first 200 calls shown</div>}
+    </div>
+  );
+}
+
+function EdgeInspector({ pairs, from, to, callIds, chain }: {
+  pairs: [string, string][]; from: string; to: string; callIds?: number[]; chain?: number;
+}) {
   const { project } = useApp();
   if (!project) return null;
   return (
     <div className="inspector-section">
       <h3>
+        {chain !== undefined && (
+          <span className="chain-tag" style={{ borderColor: chainColor(chain) }}>
+            <span className="chain-swatch" style={{ background: chainColor(chain) }} /> chain {chainLetter(chain)}
+          </span>
+        )}
         {displayName(project.nodes[from])} → {displayName(project.nodes[to])}
       </h3>
-      <div className="muted">Data passed along this edge, per call: in (arguments) → out (return value). Click a call to open it.</div>
-      {pairs.slice(0, 12).map(([s, t]) => <EdgeCalls key={`${s}→${t}`} source={s} target={t} />)}
-      {pairs.length > 12 && <div className="muted">+{pairs.length - 12} more function pairs</div>}
+      <div className="muted">
+        Data passed along this edge, per call: in (arguments) → out (return value). Click a call to open it.
+      </div>
+      {callIds ? (
+        <ChainCalls callIds={callIds} />
+      ) : (
+        <>
+          <div className="muted">Static edge: found in the code, no calls recorded in this run.</div>
+          {pairs.slice(0, 12).map(([s, t]) => <EdgeCalls key={`${s}→${t}`} source={s} target={t} />)}
+        </>
+      )}
     </div>
   );
 }
-
 export function Inspector() {
   const { selection, focus } = useApp();
   let body;
   if (!selection) body = focus ? <NodeInfo id={focus} /> : null;
   else if (selection.type === "node") body = <NodeInfo id={selection.id} />;
   else if (selection.type === "call") body = <CallInspector id={selection.id} />;
-  else if (selection.type === "edge") body = <EdgeInspector pairs={selection.pairs} from={selection.from} to={selection.to} />;
+  else if (selection.type === "edge") body = (
+      <EdgeInspector pairs={selection.pairs} from={selection.from} to={selection.to} callIds={selection.callIds} chain={selection.chain} />
+    );
   else
     body = (
       <div className="inspector-section">

@@ -276,7 +276,6 @@ def analyze_project(root: str | os.PathLike, files: list[Path] | None = None) ->
         dir_node.children.append(mod_id)
         project.sources[mod_id] = source
         abs_file = norm_path(path)
-        project.code_index[(abs_file, 1)] = mod_id
         try:
             tree = ast.parse(source, filename=str(path))
         except SyntaxError as exc:
