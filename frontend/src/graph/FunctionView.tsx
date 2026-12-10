@@ -369,6 +369,14 @@ function StepBar({ call, steps, stepIdx, setStepIdx, loops }: {
   // with the line's next call, as a debugger would
   const here = resumePoint.callId === call.id && resumePoint.step === stepIdx ? resumePoint.doneSeq : -1;
   const pending = kids.filter((k) => k.seq_start > here);
+  // all calls of the line already returned: the recording lets us go in again
+  const intoTarget = pending[0] ?? kids[0];
+  // the "already returned" mark only holds while we stay on that spot
+  useEffect(() => {
+    if (resumePoint.callId !== call.id || resumePoint.step !== stepIdx) {
+      resumePoint = { callId: -1, step: -1, doneSeq: -1 };
+    }
+  }, [call.id, stepIdx]);
   const go = (place: Place | null) => {
     if (!place || !project) return;
     resumePoint = { callId: place.callId, step: place.step, doneSeq: place.doneSeq ?? -1 };
@@ -385,7 +393,7 @@ function StepBar({ call, steps, stepIdx, setStepIdx, loops }: {
     else callerLine(call).then(go); // before the first line: the line that made this call
   };
   const into = () => {
-    const k = pending[0];
+    const k = intoTarget;
     if (k && project) openCall(k.id, resolveNode(project, k.node_id) ?? k.node_id, 0);
     else over(); // nothing to enter: like a debugger, step over
   };
@@ -439,7 +447,7 @@ function StepBar({ call, steps, stepIdx, setStepIdx, loops }: {
       <button onClick={over} title={"step over (→ · n · F10)" + (stepIdx === n - 1 && hasCaller ? ": back to the caller" : "")}>▶</button>
       <button onClick={() => setStepIdx(n - 1)} title="last line of this call">⏭</button>
       <span className="dbg-sep" />
-      <button onClick={into} disabled={!pending.length} title={pending.length ? `step into ${pending[0].qualname} (i · F11)` : "this line calls nothing (more) recorded"}>
+      <button onClick={into} disabled={!intoTarget} title={intoTarget ? `step into ${intoTarget.qualname} (i · F11)` : "this line calls nothing recorded"}>
         ⤵ into
       </button>
       <button onClick={out} disabled={!hasCaller} title="step out: to the caller, after this call returns (o · Shift+F11)">

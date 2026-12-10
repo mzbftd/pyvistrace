@@ -76,7 +76,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [selection, select] = useState<Selection>(initial.call ? { type: "call", id: initial.call } : null);
   const [activeCall, setActiveCall] = useState<number | null>(initial.call ?? null);
   const [stepIdx, setStepIdx] = useState(0);
-  const [codeView, setCodeView] = useState(false);
+  // a link to a call shows that call's code, also for module-level calls
+  const [codeView, setCodeView] = useState(initial.call !== undefined);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -125,6 +126,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const h = readHash();
       if (h.focus) setFocusRaw(h.focus);
       setActiveCall(h.call ?? null);
+      setCodeView(h.call !== undefined);
       setStepIdx(0);
       select(h.call ? { type: "call", id: h.call } : h.focus ? { type: "node", id: h.focus } : null);
     };
