@@ -127,8 +127,14 @@ class Serializer:
         if np is not None and isinstance(obj, np.ndarray):
             return self._ndarray(obj, depth, blobs, tname)
         if np is not None and isinstance(obj, np.generic):
-            return {"kind": "float" if obj.dtype.kind == "f" else "int" if obj.dtype.kind in "iub" else "other",
-                    "type": tname, "repr": safe_repr(obj), "dtype": str(obj.dtype)}
+            # numpy 2 reprs scalars as "np.float64(3.0)"; the type is shown anyway
+            try:
+                text = str(obj.item()) if obj.dtype.kind in "biufc" else safe_repr(obj)
+            except Exception:
+                text = safe_repr(obj)
+            kind = "float" if obj.dtype.kind == "f" else "int" if obj.dtype.kind in "iu" else \
+                "bool" if obj.dtype.kind == "b" else "other"
+            return {"kind": kind, "type": tname, "repr": text[: L.max_repr], "dtype": str(obj.dtype)}
         torch = _module_loaded("torch")
         if torch is not None:
             if isinstance(obj, torch.Tensor):

@@ -187,3 +187,10 @@ def test_raw_array_budget_per_snapshot():
     with_data = [it for it in s.data["items"] if "data" in it]
     assert len(with_data) == 2  # 2 x 2 MB fit into 5 MB, the rest keeps stats only
     assert all("stats" in it for it in s.data["items"])
+
+
+def test_numpy_scalars_read_like_numbers():
+    d = snap(np.float64(3.5)).data
+    assert d["repr"] == "3.5" and d["kind"] == "float" and d["type"] == "numpy.float64"
+    assert snap(np.int32(7)).data["repr"] == "7"
+    assert snap(np.bool_(True)).data["kind"] == "bool"
