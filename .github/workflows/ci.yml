@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# a new push supersedes the previous run on the same branch
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ${{ matrix.os }}
