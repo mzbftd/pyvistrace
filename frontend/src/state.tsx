@@ -41,6 +41,22 @@ export function useApp(): AppState {
   return v;
 }
 
+/**
+ * Where to start: the root, but stepping through folders that hold nothing
+ * except one other folder (src/ layouts, a single package), so the first view
+ * shows something to choose from.
+ */
+function startFocus(p: Project): string {
+  let id = p.root_id;
+  for (let guard = 0; guard < 20; guard++) {
+    const n = p.nodes[id];
+    const kids = n.children.filter((c) => p.nodes[c]?.kind !== "lambda");
+    if (n.kind !== "directory" || kids.length !== 1 || p.nodes[kids[0]].kind !== "directory") break;
+    id = kids[0];
+  }
+  return id;
+}
+
 function readHash(): { focus?: string; call?: number } {
   const h = new URLSearchParams(location.hash.slice(1));
   const call = h.get("call");
@@ -69,7 +85,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setProject(p);
         setRuns(r);
         setRunId((cur) => (cur !== null && r.some((x) => x.id === cur) ? cur : r[0]?.id ?? null));
-        setFocusRaw((f) => (f && p.nodes[f] ? f : p.root_id));
+        setFocusRaw((f) => (f && p.nodes[f] ? f : startFocus(p)));
         setError(null);
       })
       .catch((e) => !cancelled && setError(String(e.message ?? e)));
