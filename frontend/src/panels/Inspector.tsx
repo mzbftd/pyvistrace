@@ -5,7 +5,6 @@ import { childrenAtStep, localsAt, useAsync, useCall, useSteps } from "../hooks"
 import { KIND_ICON, KIND_LABEL, callLabel, displayName, fmtDuration, isFlowKind, resolveNode } from "../format";
 import { ValueById, ValueChip, ValueRow } from "../values/ValueView";
 import { chainColor, chainLetter } from "../graph/ArchitectureView";
-import { CallSummary } from "./CallPanel";
 import { LinePlot } from "../values/charts";
 
 function NodeLink({ id }: { id: string }) {
@@ -279,7 +278,12 @@ function ChildCalls({ call }: { call: Call }) {
               ƒ {callLabel(project, k)} <span className="muted">#{k.id}</span>
             </div>
             <div className="edge-in">
-              <CallSummary c={k} />
+              {k.args.filter((a) => a.name !== "self" && a.name !== "cls").map((a) => (
+                <span key={a.name} className="arg"><span className="vname">{a.name}</span>=<ValueChip v={a.value} /></span>
+              ))}
+            </div>
+            <div className="edge-out">
+              → {k.exc ? <ValueChip v={k.exc} /> : <ValueChip v={k.ret} />}
             </div>
           </div>
         ))}

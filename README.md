@@ -58,6 +58,16 @@ Die Wurzel des Projekts ist der nächste übergeordnete Ordner mit `pyproject.to
 
 Bedienung:
 - Einen Aufruf unten anklicken, dann mit ← / → (oder dem Schieberegler) Anweisung für Anweisung durchgehen. Ein Klick auf eine Quelltextzeile springt zu ihrer nächsten Ausführung.
+- Debugger-Schritte durch die Aufzeichnung, mit den Tasten aus VS Code:
+
+  | Taste | Alternativ | Wirkung |
+  |---|---|---|
+  | F10 | → / `n` | Step over: nächste Zeile; nach der letzten Zeile zurück in die aufrufende Funktion, hinter den Aufruf |
+  | F11 | `i` | Step into: in den nächsten Aufruf, den die Zeile macht (nach "out" der übernächste) |
+  | Shift+F11 | `o` | Step out: zurück in die aufrufende Funktion, nach Rückkehr dieses Aufrufs |
+  | Shift+F10 | ← / `p` | Step back: eine Zeile zurück; vor der ersten Zeile zur aufrufenden Zeile |
+
+  Da die Aufzeichnung komplett vorliegt, geht das in beide Richtungen. F11 nutzen manche Browser für den Vollbildmodus, dann `i` verwenden.
 - Das Suchfeld über der Aufrufliste findet Aufrufe nach Wert: `7`, `n=7`, `ValueError`, `float64[96`.
 - Eine Kante im Architekturgraphen anklicken: Für jeden Aufruf entlang dieser Kante werden Argumente und Rückgabewert angezeigt.
 - Werte aufklappen: Listen, Dicts, Objekte und Dataclasses als Baum; Arrays und Tensoren als Bild. Darunter steht, wo derselbe Wert sonst noch vorkommt: welcher Aufruf ihn zurückgegeben hat und an welche er weitergereicht wurde.

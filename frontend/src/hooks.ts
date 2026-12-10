@@ -80,3 +80,38 @@ export function childrenAtStep(steps: StepsResponse, idx: number) {
   const next = steps.steps[idx + 1]?.seq ?? Infinity;
   return steps.children.filter((c) => c.seq_start > s.seq && c.seq_start < next);
 }
+
+
+/**
+ * Debugger-style moves between recorded calls. Steps and child calls are
+ * ordered by sequence numbers: a step's seq is taken when its line starts, a
+ * child call starts after it and before the next step.
+ */
+export interface Place {
+  callId: number;
+  nodeId: string;
+  step: number;
+  /** returning into the middle of a line: calls of that line up to here are done */
+  doneSeq?: number;
+}
+
+/** The caller, at the line that made this call (step out / step back past the start). */
+export async function callerLine(call: Call): Promise<Place | null> {
+  if (call.parent_id === null) return null;
+  const [parent, psteps] = await Promise.all([loadCall(call.parent_id), loadSteps(call.parent_id)]);
+  let idx = -1;
+  psteps.steps.forEach((s, i) => {
+    if (s.seq < call.seq_start) idx = i;
+  });
+  return { callId: parent.id, nodeId: parent.node_id, step: Math.max(0, idx), doneSeq: call.seq_end };
+}
+
+/** The caller, at the first line after this call returned (step over past the end). */
+export async function afterReturn(call: Call): Promise<Place | null> {
+  if (call.parent_id === null) return null;
+  const [parent, psteps] = await Promise.all([loadCall(call.parent_id), loadSteps(call.parent_id)]);
+  const next = psteps.steps.findIndex((s) => s.seq > call.seq_end);
+  if (next >= 0) return { callId: parent.id, nodeId: parent.node_id, step: next };
+  // the call was the caller's last line: stay on that line
+  return callerLine(call);
+}

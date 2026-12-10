@@ -3,9 +3,9 @@ import {
   Background, BaseEdge, Controls, EdgeLabelRenderer, Handle, MarkerType, Position, ReactFlow, useReactFlow, ReactFlowProvider,
   type Edge, type EdgeProps, type Node, type NodeProps,
 } from "@xyflow/react";
-import { api, type Cfg, type CfgNode, type NodeDetail, type StepsResponse } from "../api";
+import { api, type Call, type Cfg, type CfgNode, type NodeDetail, type StepsResponse } from "../api";
 import { useApp } from "../state";
-import { childrenAtStep, useAsync, useCall, useSteps } from "../hooks";
+import { afterReturn, callerLine, childrenAtStep, useAsync, useCall, useSteps, type Place } from "../hooks";
 import { layoutFlow, textWidth, type Route } from "./layout";
 import { ResetLayoutButton, useManualLayout } from "./manualLayout";
 import { resolveNode } from "../format";
@@ -353,28 +353,82 @@ function SourcePane({ detail, steps, stepIdx, onLine, widthPct }: {
   );
 }
 
-function StepBar({ steps, stepIdx, setStepIdx }: { steps: StepsResponse; stepIdx: number; setStepIdx: (i: number) => void }) {
+/** Where "step out" landed: lets "into" skip calls of that line that already returned. */
+let resumePoint: { callId: number; step: number; doneSeq: number } = { callId: -1, step: -1, doneSeq: -1 };
+
+function StepBar({ call, steps, stepIdx, setStepIdx }: {
+  call: Call; steps: StepsResponse; stepIdx: number; setStepIdx: (i: number) => void;
+}) {
   const n = steps.steps.length;
   const cur = steps.steps[stepIdx];
   const { openCall, project } = useApp();
   const kids = childrenAtStep(steps, stepIdx);
+  // after stepping out of a call back onto the same line, "into" continues
+  // with the line's next call, as a debugger would
+  const here = resumePoint.callId === call.id && resumePoint.step === stepIdx ? resumePoint.doneSeq : -1;
+  const pending = kids.filter((k) => k.seq_start > here);
+  const go = (place: Place | null) => {
+    if (!place || !project) return;
+    resumePoint = { callId: place.callId, step: place.step, doneSeq: place.doneSeq ?? -1 };
+    openCall(place.callId, resolveNode(project, place.nodeId) ?? place.nodeId, place.step);
+  };
+
+  // debugger moves over the recording
+  const over = () => {
+    if (stepIdx < n - 1) setStepIdx(stepIdx + 1);
+    else afterReturn(call).then(go); // past the last line: back in the caller, after the call
+  };
+  const back = () => {
+    if (stepIdx > 0) setStepIdx(stepIdx - 1);
+    else callerLine(call).then(go); // before the first line: the line that made this call
+  };
+  const into = () => {
+    const k = pending[0];
+    if (k && project) openCall(k.id, resolveNode(project, k.node_id) ?? k.node_id, 0);
+    else over(); // nothing to enter: like a debugger, step over
+  };
+  const out = () => {
+    afterReturn(call).then(go);
+  };
+
+  const keys = useRef({ over, back, into, out });
+  keys.current = { over, back, into, out };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "SELECT") return;
-      if (e.key === "ArrowRight" || e.key === "j") setStepIdx(Math.min(n - 1, stepIdx + 1));
-      if (e.key === "ArrowLeft" || e.key === "k") setStepIdx(Math.max(0, stepIdx - 1));
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      const k = keys.current;
+      let handled = true;
+      if (e.key === "F11" && e.shiftKey) k.out();
+      else if (e.key === "F11") k.into();
+      else if (e.key === "F10" && e.shiftKey) k.back();
+      else if (e.key === "F10" || e.key === "ArrowRight" || e.key === "n") k.over();
+      else if (e.key === "ArrowLeft" || e.key === "p") k.back();
+      else if (e.key === "i") k.into();
+      else if (e.key === "o") k.out();
+      else handled = false;
+      if (handled) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [n, stepIdx, setStepIdx]);
+  }, []);
+
   if (!n) return <div className="stepbar muted">No line steps recorded for this call.</div>;
+  const hasCaller = call.parent_id !== null;
   return (
     <div className="stepbar">
-      <button onClick={() => setStepIdx(0)} title="first step">⏮</button>
-      <button onClick={() => setStepIdx(Math.max(0, stepIdx - 1))} title="previous step (←)">◀</button>
+      <button onClick={() => setStepIdx(0)} title="first line of this call">⏮</button>
+      <button onClick={back} title={"step back (← · p · Shift+F10)" + (stepIdx === 0 && hasCaller ? ": to the calling line" : "")}>◀</button>
       <input type="range" min={0} max={n - 1} value={stepIdx} onChange={(e) => setStepIdx(Number(e.target.value))} />
-      <button onClick={() => setStepIdx(Math.min(n - 1, stepIdx + 1))} title="next step (→)">▶</button>
-      <button onClick={() => setStepIdx(n - 1)} title="last step">⏭</button>
+      <button onClick={over} title={"step over (→ · n · F10)" + (stepIdx === n - 1 && hasCaller ? ": back to the caller" : "")}>▶</button>
+      <button onClick={() => setStepIdx(n - 1)} title="last line of this call">⏭</button>
+      <span className="dbg-sep" />
+      <button onClick={into} disabled={!pending.length} title={pending.length ? `step into ${pending[0].qualname} (i · F11)` : "this line calls nothing (more) recorded"}>
+        ⤵ into
+      </button>
+      <button onClick={out} disabled={!hasCaller} title="step out: to the caller, after this call returns (o · Shift+F11)">
+        ⤴ out
+      </button>
       <span className="step-label">
         step {stepIdx + 1}/{n} · line {cur?.line}
       </span>
@@ -391,7 +445,6 @@ function StepBar({ steps, stepIdx, setStepIdx }: { steps: StepsResponse; stepIdx
     </div>
   );
 }
-
 export function FunctionView() {
   const { focus, runId, activeCall, stepIdx, setStepIdx } = useApp();
   const { data: detail, error } = useAsync(() => (focus ? api.node(focus, runId) : null), [focus, runId]);
@@ -440,7 +493,7 @@ export function FunctionView() {
           )}
         </span>
         {steps ? (
-          <StepBar steps={steps} stepIdx={stepIdx} setStepIdx={setStepIdx} />
+          <StepBar call={call!} steps={steps} stepIdx={stepIdx} setStepIdx={setStepIdx} />
         ) : (
           <span className="muted">Pick a recorded call below to step through it.</span>
         )}

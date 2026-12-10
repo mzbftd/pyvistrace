@@ -29,7 +29,8 @@ interface AppState {
   codeView: boolean;
   setCodeView: (v: boolean) => void;
   /** Opens a call: focuses its function, selects it and activates its steps. */
-  openCall: (callId: number, nodeId: string) => void;
+  /** Open a call (its function in the canvas, selected) at a step, default the first. */
+  openCall: (callId: number, nodeId: string, step?: number) => void;
   reload: () => void;
 }
 
@@ -145,12 +146,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setCodeView(false);
   }, []);
 
-  const openCall = useCallback((callId: number, nodeId: string) => {
+  const openCall = useCallback((callId: number, nodeId: string, step = 0) => {
     setFocusRaw(nodeId);
     setCodeView(true); // a module call means its module-level code
-
     setActiveCall(callId);
-    setStepIdx(0);
+    setStepIdx(step);
     select({ type: "call", id: callId });
   }, []);
 
