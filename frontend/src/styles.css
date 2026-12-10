@@ -338,3 +338,8 @@ h4.foldable:hover { color: #e6e8eb; }
 .dbg-sep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
 .stepbar button:disabled { opacity: 0.35; cursor: default; }
 
+
+/* the edge the current step arrived by */
+.react-flow__edge-path.edge-last { animation: edge-flow 0.6s linear infinite; }
+@keyframes edge-flow { to { stroke-dashoffset: -13; } }
+.cfg-label.last { color: #ffb088 !important; font-weight: 700; border: 1px solid #e76624; }

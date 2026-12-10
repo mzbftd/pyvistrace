@@ -12,6 +12,9 @@ import { resolveNode } from "../format";
 import { Splitter } from "../Splitter";
 import { ModuleViewToggle } from "../panels/ModuleViewToggle";
 
+/** colour of the edge the current step came by */
+const LAST_EDGE = "#e76624";
+
 const EDGE_COLOR: Record<string, string> = {
   raise: "#e5484d",
   exception: "#e5484d",
@@ -56,6 +59,8 @@ interface RoutedData extends Record<string, unknown> {
   label: string | null;
   dim: boolean;
   hot: boolean;
+  /** the edge the current step arrived by */
+  last?: boolean;
 }
 
 /** Polyline with rounded corners through ELK's bend points. */
@@ -98,16 +103,17 @@ function RoutedEdge({ id, sourceX, sourceY, targetX, targetY, data, markerEnd }:
         id={id}
         path={path}
         markerEnd={markerEnd}
+        className={d.last ? "edge-last" : undefined}
         style={{
           stroke: d.color,
-          strokeWidth: d.hot ? 2.2 : 1.4,
-          strokeDasharray: d.dashed ? "5 4" : undefined,
+          strokeWidth: d.last ? 3.2 : d.hot ? 2.2 : 1.4,
+          strokeDasharray: d.last ? "8 5" : d.dashed ? "5 4" : undefined,
           opacity: d.dim ? 0.35 : 1,
         }}
       />
       {d.label && (
         <EdgeLabelRenderer>
-          <div className={`cfg-label${d.dim ? " dim" : ""}`} style={{ transform: `translate(-50%, -50%) translate(${lx}px, ${ly}px)`, color: d.color === "#6b7280" ? undefined : d.color }}>
+          <div className={`cfg-label${d.dim ? " dim" : ""}${d.last ? " last" : ""}`} style={{ transform: `translate(-50%, -50%) translate(${lx}px, ${ly}px)`, color: d.color === "#6b7280" ? undefined : d.color }}>
             {d.label}
           </div>
         </EdgeLabelRenderer>
@@ -219,6 +225,14 @@ function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: Steps
     return s;
   }, [steps, detail]);
 
+  // the edge the current step arrived by: previous step's block -> this one
+  const lastEdge = useMemo(() => {
+    if (!steps || !steps.steps[stepIdx]) return null;
+    const cur = stepNodeId(detail, steps.steps[stepIdx].line);
+    const prev = stepIdx === 0 ? "entry" : stepNodeId(detail, steps.steps[stepIdx - 1].line);
+    return cur && prev && cur !== prev ? `${prev}>${cur}` : null;
+  }, [steps, stepIdx, detail]);
+
   // keep the active statement in view while stepping
   const lastCentered = useRef<string | null>(null);
   useEffect(() => {
@@ -268,22 +282,27 @@ function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: Steps
     const color = EDGE_COLOR[e.label ?? ""] ?? (back ? "#4b5260" : "#6b7280");
     const moved = manual.isManual(e.source) || manual.isManual(e.target);
     const hot = taken.has(`${e.source}>${e.target}`);
+    const last = lastEdge === `${e.source}>${e.target}`;
+    const stroke = last ? LAST_EDGE : hot ? "#7db8f5" : color;
     return {
       id: `e${i}`,
       type: "routed",
       source: e.source,
       target: e.target,
+      zIndex: last ? 10 : 0,
       data: {
         route: moved ? null : lay.routes[`e${i}`] ?? null,
-        color: hot ? "#7db8f5" : color,
+        color: stroke,
         dashed: e.label === "raise",
         label: e.label,
-        dim: steps !== null && !hot,
+        dim: steps !== null && !hot && !last,
         hot,
+        last,
       },
-      markerEnd: { type: MarkerType.ArrowClosed, color: hot ? "#7db8f5" : color, width: 14, height: 14 },
+      markerEnd: { type: MarkerType.ArrowClosed, color: stroke, width: last ? 18 : 14, height: last ? 18 : 14 },
     };
   });
+  edges.sort((a, b) => Number(!!a.data?.last) - Number(!!b.data?.last)); // drawn last = on top
   return (
     <div className="arch-wrap" ref={boxRef}>
       <ReactFlow
