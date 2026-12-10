@@ -195,6 +195,18 @@ def _swap_blobs(data, replacements, key: str = "$blob"):
     return data
 
 
+def _collect_blob_ids(data, out: set[int]) -> None:
+    if isinstance(data, dict):
+        b = data.get("blob")
+        if isinstance(b, int):
+            out.add(b)
+        for v in data.values():
+            _collect_blob_ids(v, out)
+    elif isinstance(data, list):
+        for v in data:
+            _collect_blob_ids(v, out)
+
+
 class TraceStore:
     """Read side, used by the web server."""
 
@@ -221,6 +233,39 @@ class TraceStore:
             r["argv"] = json.loads(r["argv"] or "[]")
             r["stats"] = json.loads(r["stats"] or "{}")
         return rows
+
+    def delete_runs(self, run_ids: list[int]) -> dict:
+        """Delete runs and every value/blob no remaining run refers to."""
+        with self.lock:
+            c = self.conn
+            for rid in run_ids:
+                c.execute("DELETE FROM steps WHERE call_id IN (SELECT id FROM calls WHERE run_id=?)", (rid,))
+                c.execute("DELETE FROM calls WHERE run_id=?", (rid,))
+                c.execute("DELETE FROM runs WHERE id=?", (rid,))
+            # values still referenced by calls (args/ret/exc) or steps (changes)
+            used: set[int] = set()
+            for args, ret, exc in c.execute("SELECT args, ret, exc FROM calls"):
+                used.update(v for _, v in json.loads(args or "[]") if v is not None)
+                used.update(v for v in (ret, exc) if v is not None)
+            for (changes,) in c.execute("SELECT changes FROM steps WHERE changes IS NOT NULL"):
+                used.update(v for _, v in json.loads(changes) if v is not None)
+            all_values = [r[0] for r in c.execute('SELECT id FROM "values"')]
+            dead_values = [v for v in all_values if v not in used]
+            for i in range(0, len(dead_values), 500):
+                chunk = dead_values[i:i + 500]
+                c.execute(f'DELETE FROM "values" WHERE id IN ({",".join("?" * len(chunk))})', chunk)
+            # blobs still referenced from value data ({"blob": id} anywhere inside)
+            used_blobs: set[int] = set()
+            for (data,) in c.execute('SELECT data FROM "values"'):
+                _collect_blob_ids(json.loads(data), used_blobs)
+            all_blobs = [r[0] for r in c.execute("SELECT id FROM blobs")]
+            dead_blobs = [b for b in all_blobs if b not in used_blobs]
+            for i in range(0, len(dead_blobs), 500):
+                chunk = dead_blobs[i:i + 500]
+                c.execute(f"DELETE FROM blobs WHERE id IN ({','.join('?' * len(chunk))})", chunk)
+            c.commit()
+            c.execute("VACUUM")
+            return {"runs": len(run_ids), "values": len(dead_values), "blobs": len(dead_blobs)}
 
     def latest_run(self) -> int | None:
         r = self._one("SELECT MAX(id) AS id FROM runs")

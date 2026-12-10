@@ -43,6 +43,40 @@ def _cmd_run(ns) -> int:
     return 0 if summary["status"] == "ok" else 1
 
 
+def _cmd_runs(ns) -> int:
+    import time
+    from .store.sqlite import TraceStore
+    from .tracer.runner import default_db
+    db = Path(ns.db) if ns.db else default_db(Path(ns.path).resolve())
+    if not db.exists():
+        print(f"[pygraph] no trace database at {db}", file=sys.stderr)
+        return 1
+    store = TraceStore(db)
+    runs = store.runs()  # newest first
+    delete: list[int] = []
+    if ns.delete:
+        known = {r["id"] for r in runs}
+        missing = [i for i in ns.delete if i not in known]
+        if missing:
+            print(f"[pygraph] unknown run(s): {missing}", file=sys.stderr)
+            return 1
+        delete = list(ns.delete)
+    elif ns.keep is not None:
+        delete = [r["id"] for r in runs[ns.keep:]]
+    if delete:
+        before = db.stat().st_size
+        result = store.delete_runs(delete)
+        print(f"deleted {result['runs']} run(s), {result['values']} values, {result['blobs']} blobs; "
+              f"{before / 2**20:.1f} MB -> {db.stat().st_size / 2**20:.1f} MB")
+        runs = store.runs()
+    if not runs:
+        print("no runs")
+    for r in runs:
+        started = time.strftime("%Y-%m-%d %H:%M", time.localtime(r["started"]))
+        print(f"{r['id']:>4}  {started}  {r['status']:<11} {r['n_calls']:>8} calls  {' '.join(r['argv'])}")
+    return 0
+
+
 DEFAULT_PORT = 8765
 
 
@@ -118,6 +152,14 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("target")
     r.add_argument("args", nargs=argparse.REMAINDER)
     r.set_defaults(func=_cmd_run)
+
+    rn = sub.add_parser("runs", help="list recorded runs, delete old ones")
+    rn.add_argument("path", nargs="?", default=".")
+    rn.add_argument("--db", help="trace database (default: <path>/.pygraph/trace.db)")
+    g = rn.add_mutually_exclusive_group()
+    g.add_argument("--delete", type=int, nargs="+", metavar="ID", help="delete these runs")
+    g.add_argument("--keep", type=int, metavar="N", help="keep only the newest N runs")
+    rn.set_defaults(func=_cmd_runs)
 
     s = sub.add_parser("serve", help="open the web UI")
     s.add_argument("path", nargs="?", default=".")
