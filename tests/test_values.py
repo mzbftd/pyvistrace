@@ -178,3 +178,12 @@ def test_namedtuple_fields():
     P = namedtuple("P", "x y")
     d = snap(P(1, 2)).data
     assert d["fields"] == ["x", "y"]
+
+
+def test_raw_array_budget_per_snapshot():
+    from pygraph.values import Limits
+    arrays = [np.zeros((512, 512)) + i for i in range(10)]  # 2 MB each
+    s = Serializer(Limits(max_snapshot_bytes=5 * 2**20)).snapshot(arrays)
+    with_data = [it for it in s.data["items"] if "data" in it]
+    assert len(with_data) == 2  # 2 x 2 MB fit into 5 MB, the rest keeps stats only
+    assert all("stats" in it for it in s.data["items"])

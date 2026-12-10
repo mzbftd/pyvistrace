@@ -20,6 +20,7 @@ import dataclasses
 import itertools
 import reprlib
 import sys
+import threading
 import traceback
 import types
 from dataclasses import dataclass, field
@@ -32,6 +33,7 @@ class Limits:
     max_str: int = 2000            # characters kept of a string
     max_repr: int = 200            # characters of the one-line repr
     max_array_bytes: int = 16 * 2**20  # raw array data stored for slicing
+    max_snapshot_bytes: int = 64 * 2**20  # raw array data per snapshot (e.g. a list of images)
     small_array: int = 64          # arrays this size or smaller also keep their values inline
     max_attrs: int = 40
 
@@ -76,9 +78,13 @@ def _module_loaded(name: str):
 class Serializer:
     def __init__(self, limits: Limits | None = None):
         self.limits = limits or Limits()
+        # remaining raw-array bytes of the snapshot in progress; per thread, as
+        # the tracer snapshots from several threads with one serializer
+        self._tl = threading.local()
 
     # public ----------------------------------------------------------------
     def snapshot(self, obj) -> Snapshot:
+        self._tl.raw_budget = self.limits.max_snapshot_bytes
         blobs: list[tuple[str, bytes]] = []
         data = self._value(obj, 0, blobs, set())
         return Snapshot(data, blobs)
@@ -277,7 +283,9 @@ class Serializer:
                     d["image"] = {"$blob": len(blobs) - 1, "width": w, "height": h_, **info}
             # raw data (for slicing) only near the top: arrays deep inside objects,
             # e.g. a cache on self, would otherwise be copied on every method call
-            if depth <= 1 and arr.nbytes <= L.max_array_bytes and arr.ndim >= 1:
+            if (depth <= 1 and arr.ndim >= 1 and arr.nbytes <= L.max_array_bytes
+                    and arr.nbytes <= getattr(self._tl, "raw_budget", L.max_snapshot_bytes)):
+                self._tl.raw_budget = getattr(self._tl, "raw_budget", L.max_snapshot_bytes) - arr.nbytes
                 blobs.append(("application/x-npy+zlib", A.encode_npy(arr)))
                 d["data"] = {"$blob": len(blobs) - 1}
         elif arr.dtype.kind in "OUS":
