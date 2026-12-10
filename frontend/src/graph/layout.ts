@@ -1,4 +1,5 @@
 import ELK from "elkjs/lib/elk.bundled.js";
+import type { ElkNode } from "elkjs/lib/elk-api";
 
 const elk = new ELK();
 
@@ -42,6 +43,88 @@ export async function layout(
   const out: Record<string, { x: number; y: number }> = {};
   for (const c of res.children ?? []) out[c.id] = { x: c.x ?? 0, y: c.y ?? 0 };
   return out;
+}
+
+export interface RoutedEdge extends LayoutEdge {
+  label?: string | null;
+}
+
+export interface Route {
+  points: { x: number; y: number }[];
+  label?: { x: number; y: number; width: number; height: number };
+}
+
+export const LABEL_H = 15;
+export const labelWidth = (text: string) => Math.ceil(text.length * 6.3) + 10;
+
+/**
+ * Layered top-down layout for control-flow graphs, with ELK's orthogonal
+ * edge routes and label positions. Nodes are kept in the given order: edges
+ * that go against it (loop back edges) become feedback edges routed around
+ * the side instead of turning the drawing upside down.
+ */
+export async function layoutFlow(
+  nodes: (LayoutNode & { first?: boolean; last?: boolean })[],
+  edges: RoutedEdge[],
+): Promise<{ nodes: Record<string, { x: number; y: number }>; routes: Record<string, Route> }> {
+  const constraint = (n: { first?: boolean; last?: boolean }): Record<string, string> =>
+    n.first
+      ? { "elk.layered.layering.layerConstraint": "FIRST" }
+      : n.last
+        ? { "elk.layered.layering.layerConstraint": "LAST" }
+        : {};
+  const graph: ElkNode = {
+    id: "root",
+    layoutOptions: {
+      "elk.algorithm": "layered",
+      "elk.direction": "DOWN",
+      "elk.edgeRouting": "ORTHOGONAL",
+      "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
+      "elk.layered.cycleBreaking.strategy": "MODEL_ORDER",
+      "elk.layered.feedbackEdges": "true",
+      "elk.layered.nodePlacement.strategy": "NETWORK_SIMPLEX",
+      "elk.layered.spacing.nodeNodeBetweenLayers": "30",
+      "elk.layered.spacing.edgeNodeBetweenLayers": "16",
+      "elk.layered.spacing.edgeEdgeBetweenLayers": "10",
+      "elk.spacing.nodeNode": "30",
+      "elk.spacing.edgeNode": "16",
+      "elk.spacing.edgeEdge": "10",
+      "elk.spacing.edgeLabel": "4",
+      "elk.edgeLabels.placement": "CENTER",
+      "elk.layered.edgeLabels.sideSelection": "SMART_DOWN",
+      "elk.layered.mergeEdges": "false",
+    },
+    children: nodes.map((n) => ({
+      id: n.id,
+      width: n.width,
+      height: n.height,
+      layoutOptions: constraint(n),
+    })),
+    edges: edges.map((e) => ({
+      id: e.id,
+      sources: [e.source],
+      targets: [e.target],
+      labels: e.label ? [{ id: `${e.id}_l`, text: e.label, width: labelWidth(e.label), height: LABEL_H }] : [],
+    })),
+  };
+  const res = await elk.layout(graph);
+  const out: Record<string, { x: number; y: number }> = {};
+  for (const c of res.children ?? []) out[c.id] = { x: c.x ?? 0, y: c.y ?? 0 };
+  const routes: Record<string, Route> = {};
+  for (const e of (res.edges ?? []) as {
+    id: string;
+    sections?: { startPoint: { x: number; y: number }; endPoint: { x: number; y: number }; bendPoints?: { x: number; y: number }[] }[];
+    labels?: { x?: number; y?: number; width?: number; height?: number }[];
+  }[]) {
+    const s = e.sections?.[0];
+    if (!s) continue;
+    const l = e.labels?.[0];
+    routes[e.id] = {
+      points: [s.startPoint, ...(s.bendPoints ?? []), s.endPoint],
+      label: l && l.x !== undefined ? { x: l.x, y: l.y ?? 0, width: l.width ?? 0, height: l.height ?? LABEL_H } : undefined,
+    };
+  }
+  return { nodes: out, routes };
 }
 
 /** Rough text width for monospace/UI fonts, to size nodes before layout. */

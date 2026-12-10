@@ -116,14 +116,14 @@ aside.right { border-left: none; }
 .step-label { font-family: var(--code); font-size: 12px; margin-left: 6px; }
 .step-kids { font-size: 12px; color: var(--muted); }
 .stmt {
-  background: var(--panel-2); border: 1px solid #353a45; border-radius: 6px; padding: 4px 8px 4px 30px;
-  position: relative; min-width: 100px; color: var(--text);
+  background: var(--panel-2); border: 1px solid #353a45; border-radius: 6px; padding: 5px 8px 4px 30px;
+  position: relative; color: var(--text); width: 100%; height: 100%; box-sizing: border-box;
 }
 .stmt-line { position: absolute; left: 6px; top: 5px; font-family: var(--code); font-size: 10px; color: #6b7280; }
-.stmt-code { margin: 0; font-family: var(--code); font-size: 12px; white-space: pre; overflow: hidden; max-height: 98px; }
+.stmt-code { margin: 0; font-family: var(--code); font-size: 12px; line-height: 16px; white-space: pre; overflow: hidden; text-overflow: ellipsis; max-height: 100%; }
 .stmt-hits { position: absolute; right: -6px; top: -9px; font-size: 10px; background: #262a33; border: 1px solid var(--border); border-radius: 8px; padding: 0 5px; color: #c9ced6; }
 .stmt-terminal { font-size: 11px; color: var(--muted); padding: 0 4px; }
-.stmt.kind-entry, .stmt.kind-exit { border-radius: 14px; padding: 4px 10px; text-align: center; }
+.stmt.kind-entry, .stmt.kind-exit { border-radius: 14px; padding: 0; display: flex; align-items: center; justify-content: center; }
 .stmt.kind-branch, .stmt.kind-loop, .stmt.kind-case { border-left: 3px solid #d6a33a; }
 .stmt.kind-try, .stmt.kind-except, .stmt.kind-finally, .stmt.kind-with { border-left: 3px solid #c792ea; }
 .stmt.kind-return { border-left: 3px solid #3fb950; }
@@ -273,4 +273,12 @@ details > summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .relayout { box-shadow: 0 1px 3px rgba(0,0,0,0.4); }
 .react-flow__node { cursor: grab; }
 .react-flow__node.dragging { cursor: grabbing; }
+
+.cfg-label {
+  position: absolute; pointer-events: none; font-family: var(--code); font-size: 10.5px; line-height: 13px;
+  color: #c9ced6; background: #16181d; border-radius: 3px; padding: 0 4px; white-space: nowrap;
+}
+.cfg-label.dim { opacity: 0.4; }
+/* routed CFG edges attach where ELK put them, not at the handles */
+.stmt .react-flow__handle { opacity: 0; pointer-events: none; }
 

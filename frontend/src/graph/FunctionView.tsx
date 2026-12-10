@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Background, Controls, Handle, MarkerType, Position, ReactFlow, useReactFlow, ReactFlowProvider,
-  type Edge, type Node, type NodeProps,
+  Background, BaseEdge, Controls, EdgeLabelRenderer, Handle, MarkerType, Position, ReactFlow, useReactFlow, ReactFlowProvider,
+  type Edge, type EdgeProps, type Node, type NodeProps,
 } from "@xyflow/react";
-import { api, type CfgNode, type NodeDetail, type StepsResponse } from "../api";
+import { api, type Cfg, type CfgNode, type NodeDetail, type StepsResponse } from "../api";
 import { useApp } from "../state";
 import { childrenAtStep, useAsync, useCall, useSteps } from "../hooks";
-import { layout, textWidth } from "./layout";
+import { layoutFlow, textWidth, type Route } from "./layout";
 import { ResetLayoutButton, useManualLayout } from "./manualLayout";
 import { resolveNode } from "../format";
 
@@ -30,6 +30,7 @@ function StmtNode({ data }: NodeProps<Node<StmtData>>) {
   return (
     <div
       className={`stmt kind-${n.kind}${data.active ? " active" : ""}${data.visited ? " visited" : ""}${data.dimmed ? " dimmed" : ""}`}
+      title={n.label}
     >
       <Handle type="target" position={Position.Top} />
       {terminal ? (
@@ -46,13 +47,81 @@ function StmtNode({ data }: NodeProps<Node<StmtData>>) {
   );
 }
 
+interface RoutedData extends Record<string, unknown> {
+  route: Route | null; // null when an end was dragged by hand
+  color: string;
+  dashed: boolean;
+  label: string | null;
+  dim: boolean;
+  hot: boolean;
+}
+
+/** Polyline with rounded corners through ELK's bend points. */
+function roundedPath(pts: { x: number; y: number }[], r = 8): string {
+  let d = `M${pts[0].x},${pts[0].y}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1], p = pts[i], p1 = pts[i + 1];
+    const d0 = Math.hypot(p.x - p0.x, p.y - p0.y), d1 = Math.hypot(p1.x - p.x, p1.y - p.y);
+    const rr = Math.min(r, d0 / 2, d1 / 2);
+    const a = { x: p.x + ((p0.x - p.x) / (d0 || 1)) * rr, y: p.y + ((p0.y - p.y) / (d0 || 1)) * rr };
+    const b = { x: p.x + ((p1.x - p.x) / (d1 || 1)) * rr, y: p.y + ((p1.y - p.y) / (d1 || 1)) * rr };
+    d += ` L${a.x},${a.y} Q${p.x},${p.y} ${b.x},${b.y}`;
+  }
+  const last = pts[pts.length - 1];
+  return d + ` L${last.x},${last.y}`;
+}
+
+function RoutedEdge({ id, sourceX, sourceY, targetX, targetY, data, markerEnd }: EdgeProps<Edge<RoutedData>>) {
+  const d = data!;
+  let path: string, lx: number, ly: number;
+  if (d.route) {
+    path = roundedPath(d.route.points);
+    if (d.route.label) {
+      lx = d.route.label.x + d.route.label.width / 2;
+      ly = d.route.label.y + d.route.label.height / 2;
+    } else {
+      const mid = d.route.points[Math.floor(d.route.points.length / 2)];
+      lx = mid.x;
+      ly = mid.y;
+    }
+  } else {
+    const dy = Math.max(30, Math.abs(targetY - sourceY) / 2);
+    path = `M${sourceX},${sourceY} C${sourceX},${sourceY + dy} ${targetX},${targetY - dy} ${targetX},${targetY}`;
+    lx = (sourceX + targetX) / 2;
+    ly = (sourceY + targetY) / 2;
+  }
+  return (
+    <>
+      <BaseEdge
+        id={id}
+        path={path}
+        markerEnd={markerEnd}
+        style={{
+          stroke: d.color,
+          strokeWidth: d.hot ? 2.2 : 1.4,
+          strokeDasharray: d.dashed ? "5 4" : undefined,
+          opacity: d.dim ? 0.35 : 1,
+        }}
+      />
+      {d.label && (
+        <EdgeLabelRenderer>
+          <div className={`cfg-label${d.dim ? " dim" : ""}`} style={{ transform: `translate(-50%, -50%) translate(${lx}px, ${ly}px)`, color: d.color === "#6b7280" ? undefined : d.color }}>
+            {d.label}
+          </div>
+        </EdgeLabelRenderer>
+      )}
+    </>
+  );
+}
+
 const nodeTypes = { stmt: StmtNode };
+const edgeTypes = { routed: RoutedEdge };
 
 function nodeSize(n: CfgNode) {
-  if (n.kind === "entry" || n.kind === "exit") return { width: 90, height: 30 };
+  if (n.kind === "entry" || n.kind === "exit") return { width: 90, height: 28 };
   const lines = n.label.split("\n").slice(0, 6);
-  const w = Math.max(...lines.map((l) => textWidth(l, 7.3))) + 70;
-  return { width: Math.min(560, Math.max(120, w)), height: 18 + lines.length * 16 };
+  const w = Math.max(...lines.map((l) => textWidth(l, 7.3))) + 48;
+  return { width: Math.min(560, Math.max(110, w)), height: 14 + lines.length * 16 };
 }
 
 function stepNodeId(detail: NodeDetail, line: number | undefined): string | null {
@@ -68,8 +137,43 @@ function stepNodeId(detail: NodeDetail, line: number | undefined): string | null
   return best?.id ?? null;
 }
 
+/**
+ * Layout-only edges: when an edge leaves a block header (for/while/if/try/with)
+ * and jumps past the end of the block, the target belongs below the whole
+ * block, so tie it to the block's last statement. Without this, the code after
+ * a loop is drawn next to the loop header.
+ */
+function hintEdges(cfg: Cfg): { id: string; source: string; target: string }[] {
+  const byId = new Map(cfg.nodes.map((n) => [n.id, n]));
+  const out: { id: string; source: string; target: string }[] = [];
+  const seen = new Set<string>();
+  for (const e of cfg.edges) {
+    const h = byId.get(e.source), t = byId.get(e.target);
+    if (!h || !t || h.lineno === undefined || h.end_lineno === undefined || h.end_lineno <= h.lineno) continue;
+    if (!["loop", "branch", "try", "with"].includes(h.kind)) continue;
+    if (t.kind !== "exit" && (t.lineno === undefined || t.lineno <= h.end_lineno)) continue;
+    let last: CfgNode | null = null;
+    for (const n of cfg.nodes) {
+      if (n.lineno !== undefined && n.lineno > h.lineno && n.lineno <= h.end_lineno && (!last || n.lineno > last.lineno!)) last = n;
+    }
+    if (!last || last.id === t.id) continue;
+    const key = `${last.id}>${t.id}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push({ id: `hint${out.length}`, source: last.id, target: t.id });
+    }
+  }
+  return out;
+}
+
+/** Statements in source order, start first and end last: ELK keeps this order. */
+function ordered(cfg: Cfg): CfgNode[] {
+  const rank = (n: CfgNode) => (n.kind === "entry" ? -Infinity : n.kind === "exit" ? Infinity : n.lineno ?? 0);
+  return [...cfg.nodes].sort((a, b) => rank(a) - rank(b));
+}
+
 function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: StepsResponse | null; stepIdx: number }) {
-  const [pos, setPos] = useState<Record<string, { x: number; y: number }> | null>(null);
+  const [lay, setLay] = useState<{ nodes: Record<string, { x: number; y: number }>; routes: Record<string, Route> } | null>(null);
   const { setCenter, getZoom } = useReactFlow();
   const { project } = useApp();
   const manual = useManualLayout(project ? `cfg|${project.root}|${detail.id}` : null);
@@ -77,12 +181,13 @@ function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: Steps
 
   useEffect(() => {
     let cancelled = false;
-    setPos(null);
-    layout(
-      cfg.nodes.map((n) => ({ id: n.id, ...nodeSize(n) })),
-      cfg.edges.map((e, i) => ({ id: `e${i}`, source: e.source, target: e.target })),
-      "DOWN",
-    ).then((p) => !cancelled && setPos(p));
+    setLay(null);
+    layoutFlow(
+      ordered(cfg).map((n) => ({ id: n.id, ...nodeSize(n), first: n.kind === "entry", last: n.kind === "exit" })),
+      [...cfg.edges.map((e, i) => ({ id: `e${i}`, source: e.source, target: e.target, label: e.label })), ...hintEdges(cfg)],
+    )
+      .then((l) => !cancelled && setLay(l))
+      .catch(() => !cancelled && setLay({ nodes: {}, routes: {} }));
     return () => {
       cancelled = true;
     };
@@ -98,47 +203,74 @@ function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: Steps
     }
     return s;
   }, [steps, detail]);
+  // edges taken during the selected call: consecutive steps in different statements
+  const taken = useMemo(() => {
+    const s = new Set<string>();
+    if (!steps) return s;
+    let prev: string | null = "entry";
+    for (const st of steps.steps) {
+      const id = stepNodeId(detail, st.line);
+      if (id && prev && id !== prev) s.add(`${prev}>${id}`);
+      if (id) prev = id;
+    }
+    return s;
+  }, [steps, detail]);
 
   // keep the active statement in view while stepping
   const lastCentered = useRef<string | null>(null);
   useEffect(() => {
-    if (!pos || !activeId || lastCentered.current === activeId) return;
+    if (!lay || !activeId || lastCentered.current === activeId) return;
     lastCentered.current = activeId;
-    const p = manual.place(activeId, pos[activeId]);
+    const p = manual.place(activeId, lay.nodes[activeId]);
     const n = cfg.nodes.find((x) => x.id === activeId);
     if (p && n) {
       const sz = nodeSize(n);
       setCenter(p.x + sz.width / 2, p.y + sz.height / 2, { zoom: Math.max(getZoom(), 0.8), duration: 250 });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeId, pos, cfg, setCenter, getZoom]);
+  }, [activeId, lay, cfg, setCenter, getZoom]);
 
-  if (!pos) return <div className="center-msg">Laying out…</div>;
-  const nodes: Node<StmtData>[] = cfg.nodes.map((n) => ({
-    id: n.id,
-    type: "stmt",
-    position: manual.place(n.id, pos[n.id]),
-    data: {
-      cfg: n,
-      hits: n.lineno !== undefined ? hitsByLine[String(n.lineno)] ?? 0 : 0,
-      active: n.id === activeId,
-      visited: visited.has(n.id),
-      dimmed: steps !== null && !visited.has(n.id) && n.kind !== "entry" && n.kind !== "exit",
-    },
-  }));
-  const edges: Edge[] = cfg.edges.map((e, i) => {
-    const color = EDGE_COLOR[e.label ?? ""] ?? "#6b7280";
-    const back = e.label === "loop" || e.label === "continue";
+  if (!lay) return <div className="center-msg">Laying out…</div>;
+  const nodes: Node<StmtData>[] = cfg.nodes.map((n) => {
+    const sz = nodeSize(n);
+    return {
+      id: n.id,
+      type: "stmt",
+      position: manual.place(n.id, lay.nodes[n.id]),
+      width: sz.width,
+      height: sz.height,
+      style: { width: sz.width, height: sz.height },
+      data: {
+        cfg: n,
+        hits: n.lineno !== undefined ? hitsByLine[String(n.lineno)] ?? 0 : 0,
+        active: n.id === activeId,
+        visited: visited.has(n.id),
+        dimmed: steps !== null && !visited.has(n.id) && n.kind !== "entry" && n.kind !== "exit",
+      },
+    };
+  });
+  const edges: Edge<RoutedData>[] = cfg.edges.map((e, i) => {
+    const src = cfg.nodes.find((n) => n.id === e.source);
+    const tgt = cfg.nodes.find((n) => n.id === e.target);
+    const back = !!(src?.lineno && tgt?.lineno && tgt.lineno <= src.lineno);
+    // back edges (loop, continue) stay solid but recede; dashes read as frames
+    const color = EDGE_COLOR[e.label ?? ""] ?? (back ? "#4b5260" : "#6b7280");
+    const moved = manual.isManual(e.source) || manual.isManual(e.target);
+    const hot = taken.has(`${e.source}>${e.target}`);
     return {
       id: `e${i}`,
+      type: "routed",
       source: e.source,
       target: e.target,
-      label: e.label ?? undefined,
-      type: "smoothstep",
-      style: { stroke: color, strokeWidth: 1.4, strokeDasharray: back || e.label === "raise" ? "5 4" : undefined },
-      labelStyle: { fill: "#c9ced6", fontSize: 10.5 },
-      labelBgStyle: { fill: "#1f2228" },
-      markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
+      data: {
+        route: moved ? null : lay.routes[`e${i}`] ?? null,
+        color: hot ? "#7db8f5" : color,
+        dashed: e.label === "raise",
+        label: e.label,
+        dim: steps !== null && !hot,
+        hot,
+      },
+      markerEnd: { type: MarkerType.ArrowClosed, color: hot ? "#7db8f5" : color, width: 14, height: 14 },
     };
   });
   return (
@@ -147,6 +279,7 @@ function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: Steps
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         fitView
         fitViewOptions={{ padding: 0.1, maxZoom: 1 }}
         minZoom={0.05}
@@ -162,7 +295,6 @@ function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: Steps
     </div>
   );
 }
-
 function SourcePane({ detail, steps, stepIdx, onLine }: {
   detail: NodeDetail; steps: StepsResponse | null; stepIdx: number; onLine: (line: number) => void;
 }) {

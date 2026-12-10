@@ -58,7 +58,9 @@ export function useManualLayout(key: string | null) {
     [manual],
   );
 
-  return { place, onNodesChange, onNodeDragStop, reset, hasManual: Object.keys(manual).length > 0 };
+  const isManual = useCallback((id: string) => id in manual, [manual]);
+
+  return { place, isManual, onNodesChange, onNodeDragStop, reset, hasManual: Object.keys(manual).length > 0 };
 }
 
 /** "Auto layout" button; render it inside <ReactFlow> so it can re-fit the view. */
