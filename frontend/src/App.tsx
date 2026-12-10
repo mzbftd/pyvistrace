@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AppProvider, useApp } from "./state";
 import { ArchitectureView } from "./graph/ArchitectureView";
 import { FunctionView } from "./graph/FunctionView";
 import { Sidebar } from "./panels/Sidebar";
 import { Inspector } from "./panels/Inspector";
 import { CallPanel } from "./panels/CallPanel";
+import { Splitter } from "./Splitter";
 import { KIND_ICON, ancestry, displayName, showsCode } from "./format";
 
 function HelpButton() {
@@ -117,38 +118,6 @@ function TopBar() {
         <HelpButton />
       </div>
     </header>
-  );
-}
-
-/** Drag handle that resizes a neighbouring panel. */
-function Splitter({ onDrag, vertical }: { onDrag: (delta: number) => void; vertical?: boolean }) {
-  const last = useRef<number | null>(null);
-  useEffect(() => {
-    const move = (e: MouseEvent) => {
-      if (last.current === null) return;
-      const p = vertical ? e.clientY : e.clientX;
-      onDrag(p - last.current);
-      last.current = p;
-    };
-    const up = () => {
-      last.current = null;
-      document.body.classList.remove("dragging");
-    };
-    window.addEventListener("mousemove", move);
-    window.addEventListener("mouseup", up);
-    return () => {
-      window.removeEventListener("mousemove", move);
-      window.removeEventListener("mouseup", up);
-    };
-  }, [onDrag, vertical]);
-  return (
-    <div
-      className={vertical ? "splitter-h" : "splitter-v"}
-      onMouseDown={(e) => {
-        last.current = vertical ? e.clientY : e.clientX;
-        document.body.classList.add("dragging");
-      }}
-    />
   );
 }
 

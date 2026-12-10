@@ -132,7 +132,7 @@ aside.right { border-left: none; }
 .stmt.visited { background: #1c2430; }
 .stmt.dimmed { opacity: 0.45; }
 .stmt.active { outline: 2px solid var(--accent); background: #1d3550; opacity: 1; }
-.source-pane { width: 46%; max-width: 760px; overflow: auto; border-left: 1px solid var(--border); background: #11141a; font-family: var(--code); font-size: 12px; padding: 4px 0; }
+.source-pane { flex-shrink: 0; overflow: auto; background: #11141a; font-family: var(--code); font-size: 12px; padding: 4px 0; }
 .src-line { display: flex; white-space: pre; cursor: pointer; line-height: 18px; }
 .src-line:hover { background: #1a1e26; }
 .src-line.visited .src-no { color: #9aa4b2; }

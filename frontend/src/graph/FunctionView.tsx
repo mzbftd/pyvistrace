@@ -9,6 +9,7 @@ import { childrenAtStep, useAsync, useCall, useSteps } from "../hooks";
 import { layoutFlow, textWidth, type Route } from "./layout";
 import { ResetLayoutButton, useManualLayout } from "./manualLayout";
 import { resolveNode } from "../format";
+import { Splitter } from "../Splitter";
 
 const EDGE_COLOR: Record<string, string> = {
   raise: "#e5484d",
@@ -304,8 +305,8 @@ function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: Steps
     </div>
   );
 }
-function SourcePane({ detail, steps, stepIdx, onLine }: {
-  detail: NodeDetail; steps: StepsResponse | null; stepIdx: number; onLine: (line: number) => void;
+function SourcePane({ detail, steps, stepIdx, onLine, widthPct }: {
+  detail: NodeDetail; steps: StepsResponse | null; stepIdx: number; onLine: (line: number) => void; widthPct: number;
 }) {
   const src = detail.source!;
   const cur = steps?.steps[stepIdx];
@@ -327,7 +328,7 @@ function SourcePane({ detail, steps, stepIdx, onLine }: {
   }, [cur?.line]);
   const hits = detail.line_hits ?? {};
   return (
-    <div className="source-pane">
+    <div className="source-pane" style={{ width: `${widthPct}%` }}>
       {src.lines.map((text, i) => {
         const ln = src.start + i;
         const active = cur?.line === ln;
@@ -398,6 +399,16 @@ export function FunctionView() {
   const callMatches = call !== null && detail !== null && (call.node_id === detail.id || call.node_id.startsWith(detail.id + "@"));
   const { data: steps } = useSteps(callMatches ? activeCall : null);
   const [showSource, setShowSource] = useState(true);
+  // share of the width given to the source, dragged with the splitter and remembered
+  const [srcPct, setSrcPct] = useState(() => Number(localStorage.getItem("pygraph:srcPct")) || 46);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    localStorage.setItem("pygraph:srcPct", String(Math.round(srcPct)));
+  }, [srcPct]);
+  const dragSource = (dx: number) => {
+    const w = bodyRef.current?.clientWidth ?? 1000;
+    setSrcPct((p) => Math.min(80, Math.max(15, p - (dx / w) * 100)));
+  };
 
   if (error) return <div className="center-msg error">{error}</div>;
   if (!detail) return <div className="center-msg">Loading…</div>;
@@ -436,7 +447,7 @@ export function FunctionView() {
           <input type="checkbox" checked={showSource} onChange={(e) => setShowSource(e.target.checked)} /> source
         </label>
       </div>
-      <div className="fv-body">
+      <div className="fv-body" ref={bodyRef}>
         <div className="fv-graph">
           {detail.cfg ? (
             <ReactFlowProvider>
@@ -447,7 +458,10 @@ export function FunctionView() {
           )}
         </div>
         {showSource && detail.source && (
-          <SourcePane detail={detail} steps={steps} stepIdx={stepIdx} onLine={jumpToLine} />
+          <>
+            <Splitter onDrag={dragSource} />
+            <SourcePane detail={detail} steps={steps} stepIdx={stepIdx} onLine={jumpToLine} widthPct={srcPct} />
+          </>
         )}
       </div>
     </div>
