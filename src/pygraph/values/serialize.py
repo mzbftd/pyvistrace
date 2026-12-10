@@ -330,9 +330,17 @@ class Serializer:
             for name, p in list(m.named_parameters())[:200]:
                 n = int(p.numel())
                 total += n
-                params.append({"name": name, "shape": list(p.shape),
-                               "dtype": str(p.dtype).replace("torch.", ""),
-                               "requires_grad": bool(p.requires_grad), "numel": n})
+                entry = {"name": name, "shape": list(p.shape),
+                         "dtype": str(p.dtype).replace("torch.", ""),
+                         "requires_grad": bool(p.requires_grad), "numel": n}
+                # norms make training visible: they move with every optimizer step
+                try:
+                    entry["norm"] = float(p.detach().float().norm())
+                    if p.grad is not None:
+                        entry["grad_norm"] = float(p.grad.detach().float().norm())
+                except Exception:
+                    pass
+                params.append(entry)
             children = [[n, type(c).__name__] for n, c in list(m.named_children())[:100]]
         except Exception:
             children = []
@@ -499,6 +507,15 @@ def fingerprint(obj, depth: int = 1):
     if torch is not None and isinstance(obj, torch.Tensor):
         try:
             return (oid, tuple(obj.shape), obj._version)
+        except Exception:
+            return (oid,)
+    if torch is not None and isinstance(obj, torch.nn.Module):
+        # optimizer.step() updates weights in place, deep inside the module:
+        # the parameters' version counters move with every in-place update
+        try:
+            params = list(obj.parameters())
+            return (oid, obj.training, len(params), sum(p._version for p in params),
+                    sum(p.grad._version if p.grad is not None else -1 for p in params))
         except Exception:
             return (oid,)
     if (t.__module__ or "").startswith("pandas"):

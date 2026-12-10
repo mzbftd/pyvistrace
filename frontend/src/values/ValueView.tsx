@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { api, type ValueData, type ValueSummary } from "../api";
 import { useAsync } from "../hooks";
-import { callLabel, resolveNode, shortType } from "../format";
+import { callLabel, fmtNum, resolveNode, shortType } from "../format";
 import { useApp } from "../state";
 import { ArrayView } from "./ArrayView";
 import { Histogram, LinePlot } from "./charts";
@@ -181,13 +181,15 @@ export function ValueBody({ data, depth }: { data: ValueData; depth: number }) {
             {data.type} · {data.param_count.toLocaleString()} parameters · {data.training ? "train" : "eval"} mode
           </div>
           <table className="kv-table">
-            <thead><tr><th>parameter</th><th>shape</th><th>dtype</th></tr></thead>
+            <thead><tr><th>parameter</th><th>shape</th><th>dtype</th><th>‖w‖</th><th>‖grad‖</th></tr></thead>
             <tbody>
-              {(data.params as { name: string; shape: number[]; dtype: string; requires_grad: boolean }[]).map((p) => (
+              {(data.params as { name: string; shape: number[]; dtype: string; requires_grad: boolean; norm?: number; grad_norm?: number }[]).map((p) => (
                 <tr key={p.name}>
                   <td>{p.name}</td>
                   <td>({p.shape.join(", ")})</td>
                   <td>{p.dtype}{p.requires_grad ? "" : " (frozen)"}</td>
+                  <td className="num">{p.norm !== undefined ? fmtNum(p.norm, 4) : "–"}</td>
+                  <td className="num">{p.grad_norm !== undefined ? fmtNum(p.grad_norm, 4) : "–"}</td>
                 </tr>
               ))}
             </tbody>

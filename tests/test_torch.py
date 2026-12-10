@@ -34,6 +34,7 @@ def test_nn_module_summary():
     assert d["kind"] == "nn_module"
     assert d["param_count"] == 4 * 3 + 3 + 3 + 1
     assert [p["name"] for p in d["params"]][:2] == ["0.weight", "0.bias"]
+    assert d["params"][0]["norm"] > 0 and "grad_norm" not in d["params"][0]
 
 
 def test_inplace_tensor_change_is_detected():
@@ -77,3 +78,17 @@ def test_trace_forward_through_nn_call(tmp_path):
     # forward is reached through torch's Module.__call__ but still hangs under main()
     edges = {(e["source"], e["target"]) for e in store.runtime_edges(summary["run_id"])}
     assert ("main:main", "main:Net.forward") in edges
+
+
+def test_module_fingerprint_moves_with_optimizer_steps():
+    from pygraph.values import fingerprint
+    m = torch.nn.Linear(3, 2)
+    opt = torch.optim.SGD(m.parameters(), lr=0.1)
+    before = fingerprint(m)
+    m(torch.ones(1, 3)).sum().backward()
+    after_backward = fingerprint(m)
+    assert after_backward != before      # gradients appeared
+    opt.step()
+    assert fingerprint(m) != after_backward  # weights updated in place
+    m.eval()
+    assert fingerprint(m) != fingerprint(m.train())  # mode switch

@@ -314,3 +314,6 @@ button.mini { padding: 0 6px; font-size: 10.5px; line-height: 16px; opacity: 0.5
 .use-role { font-size: 10.5px; color: #9aa4b2; width: 74px; flex-shrink: 0; }
 .use-role.role-ret { color: #7fd0bd; }
 .use-role.role-arg { color: #7db8f5; }
+
+.kv-table td.num { text-align: right; }
+
