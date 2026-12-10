@@ -307,7 +307,8 @@ class Serializer:
         d["dtype"] = extra["torch_dtype"]
         d["repr"] = f"tensor {extra['torch_dtype']}[{', '.join(map(str, t.shape))}]" + (
             f" @{t.device}" if t.device.type != "cpu" else "")
-        if t.grad is not None and depth == 0:
+        # .grad of a non-leaf tensor triggers a UserWarning in the traced program
+        if depth == 0 and t.is_leaf and t.grad is not None:
             from . import arrays as A
             g = t.grad.detach().float().cpu().numpy()
             d["grad"] = {"stats": A.stats(g), "shape": list(g.shape)}
