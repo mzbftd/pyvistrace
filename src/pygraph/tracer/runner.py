@@ -101,6 +101,10 @@ def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, 
             print(f"[pygraph] {stats['skipped_calls']} calls not recorded: {'; '.join(why)}", file=sys.stderr)
         if error and status == "error":
             print(error, file=sys.stderr)
+        serve_cmd = "pygraph serve" if Path(root) == Path.cwd().resolve() else f"pygraph serve \"{root}\""
+        if db is not None:
+            serve_cmd += f" --db \"{db_path}\""
+        print(f"[pygraph] view it with: {serve_cmd}", file=sys.stderr)
     return summary
 
 

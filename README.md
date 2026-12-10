@@ -43,7 +43,7 @@ pygraph runs mein_projekt --keep 5     # nur die 5 neuesten behalten
 pygraph runs mein_projekt --delete 3 4 # einzelne Läufe löschen
 ```
 
-Die Wurzel des Projekts ist der nächste übergeordnete Ordner mit `pyproject.toml`, `setup.py`, `.git` oder `requirements.txt`. Mit `--root` lässt sie sich direkt angeben. Aufgezeichnet wird nur Code innerhalb der Wurzel; Bibliotheken wie NumPy oder Torch laufen ungebremst. Ruft eine Bibliothek Projektcode zurück, zum Beispiel `nn.Module.__call__` → `forward`, erscheint das trotzdem als Aufrufkante.
+Die Wurzel des Projekts ist der nächste übergeordnete Ordner mit `pyproject.toml`, `setup.py`, `.git` oder `requirements.txt`; dort liegt auch `.pygraph/trace.db`. Mit `--root` lässt sie sich direkt angeben. `pygraph serve` muss dieselbe Wurzel bekommen: `pygraph run` nennt am Ende den passenden Befehl, und `pygraph run --serve` erledigt beides in einem Schritt. Aufgezeichnet wird nur Code innerhalb der Wurzel; Bibliotheken wie NumPy oder Torch laufen ungebremst. Ruft eine Bibliothek Projektcode zurück, zum Beispiel `nn.Module.__call__` → `forward`, erscheint das trotzdem als Aufrufkante.
 
 ## Die Oberfläche
 

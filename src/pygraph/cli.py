@@ -82,6 +82,28 @@ def _cmd_runs(ns) -> int:
     return 0
 
 
+def _hint_other_recordings(root: Path, db: Path) -> None:
+    """`pygraph run` stores recordings under the project root it detects
+    (pyproject.toml, .git, ...), which can be a parent of the folder given to
+    serve. Point to a parent's recordings when they are newer than ours."""
+    from .store.sqlite import TraceStore
+
+    def newest(path: Path) -> float:
+        try:
+            runs = TraceStore(path).runs()
+        except Exception:
+            return 0.0
+        return max((r["started"] or 0.0 for r in runs), default=0.0)
+
+    mine = newest(db) if db.exists() else 0.0
+    for parent in root.parents:
+        other = parent / ".pygraph" / "trace.db"
+        if other.exists() and newest(other) > mine:
+            print(f"[pygraph] note: newer recordings are in {other}, probably made by `pygraph run` from "
+                  f"{parent}. To see them: pygraph serve \"{parent}\"", file=sys.stderr)
+            return
+
+
 DEFAULT_PORT = 8765
 
 
@@ -123,6 +145,8 @@ def _cmd_serve(ns) -> int:
     if ns.port is None and port != DEFAULT_PORT:
         print(f"[pygraph] port {DEFAULT_PORT} is in use, using {port}", file=sys.stderr)
     ns.port = port
+    if not ns.db:
+        _hint_other_recordings(root, db)
     if ns.host not in ("127.0.0.1", "localhost", "::1"):
         print(f"[pygraph] WARNING: listening on {ns.host} without any authentication. Everyone who can reach "
               f"this port can read the project's source code and every recorded value (which may include "

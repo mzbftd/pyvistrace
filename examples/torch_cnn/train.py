@@ -1,8 +1,7 @@
 """Demo: train a tiny CNN for a few steps and inspect tensors in pygraph.
 
     pip install torch
-    pygraph run examples/torch_cnn/train.py
-    pygraph serve examples/torch_cnn
+    pygraph run --serve examples/torch_cnn/train.py
 """
 
 import torch

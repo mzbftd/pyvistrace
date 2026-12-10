@@ -1,6 +1,6 @@
 """Exercise the tracer with language features that are easy to get wrong.
 
-    pygraph run examples/edge_cases/main.py
+    pygraph run --serve examples/edge_cases/main.py
 """
 
 import asyncio
