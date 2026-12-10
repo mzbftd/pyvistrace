@@ -1,0 +1,125 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { api, type Overview, type Project, type Run, type ValueSummary } from "./api";
+
+export type Selection =
+  | { type: "node"; id: string }
+  | { type: "call"; id: number }
+  | { type: "edge"; pairs: [string, string][]; from: string; to: string }
+  | { type: "value"; value: ValueSummary; title: string }
+  | null;
+
+interface AppState {
+  project: Project | null;
+  error: string | null;
+  runs: Run[];
+  runId: number | null;
+  setRunId: (id: number | null) => void;
+  overview: Overview | null;
+  /** Node shown in the main canvas. */
+  focus: string | null;
+  setFocus: (id: string) => void;
+  selection: Selection;
+  select: (s: Selection) => void;
+  /** Call whose line steps are shown in the function view. */
+  activeCall: number | null;
+  setActiveCall: (id: number | null) => void;
+  stepIdx: number;
+  setStepIdx: (i: number) => void;
+  /** Opens a call: focuses its function, selects it and activates its steps. */
+  openCall: (callId: number, nodeId: string) => void;
+  reload: () => void;
+}
+
+const Ctx = createContext<AppState | null>(null);
+
+export function useApp(): AppState {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("useApp outside provider");
+  return v;
+}
+
+function readHash(): { focus?: string; call?: number } {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const call = h.get("call");
+  return { focus: h.get("focus") ?? undefined, call: call ? Number(call) : undefined };
+}
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [project, setProject] = useState<Project | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [runId, setRunId] = useState<number | null>(null);
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const initial = readHash();
+  const [focus, setFocusRaw] = useState<string | null>(initial.focus ?? null);
+  const [selection, select] = useState<Selection>(initial.call ? { type: "call", id: initial.call } : null);
+  const [activeCall, setActiveCall] = useState<number | null>(initial.call ?? null);
+  const [stepIdx, setStepIdx] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([api.project(reloadKey > 0), api.runs()])
+      .then(([p, r]) => {
+        if (cancelled) return;
+        setProject(p);
+        setRuns(r);
+        setRunId((cur) => (cur !== null && r.some((x) => x.id === cur) ? cur : r[0]?.id ?? null));
+        setFocusRaw((f) => (f && p.nodes[f] ? f : p.root_id));
+        setError(null);
+      })
+      .catch((e) => !cancelled && setError(String(e.message ?? e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
+
+  useEffect(() => {
+    setOverview(null);
+    if (runId === null) return;
+    api.overview(runId).then(setOverview).catch(() => setOverview(null));
+  }, [runId]);
+
+  // links and back/forward navigation change the hash
+  useEffect(() => {
+    const onHash = () => {
+      const h = readHash();
+      if (h.focus) setFocusRaw(h.focus);
+      setActiveCall(h.call ?? null);
+      setStepIdx(0);
+      select(h.call ? { type: "call", id: h.call } : h.focus ? { type: "node", id: h.focus } : null);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  useEffect(() => {
+    const h = new URLSearchParams();
+    if (focus) h.set("focus", focus);
+    if (activeCall !== null) h.set("call", String(activeCall));
+    history.replaceState(null, "", `#${h.toString()}`);
+  }, [focus, activeCall]);
+
+  const setFocus = useCallback((id: string) => {
+    setFocusRaw(id);
+    setActiveCall(null);
+    setStepIdx(0);
+  }, []);
+
+  const openCall = useCallback((callId: number, nodeId: string) => {
+    setFocusRaw(nodeId);
+    setActiveCall(callId);
+    setStepIdx(0);
+    select({ type: "call", id: callId });
+  }, []);
+
+  const value = useMemo<AppState>(
+    () => ({
+      project, error, runs, runId, setRunId, overview, focus, setFocus, selection, select,
+      activeCall, setActiveCall, stepIdx, setStepIdx, openCall,
+      reload: () => setReloadKey((k) => k + 1),
+    }),
+    [project, error, runs, runId, overview, focus, setFocus, selection, activeCall, stepIdx, openCall],
+  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

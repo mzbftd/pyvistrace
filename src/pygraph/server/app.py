@@ -24,6 +24,7 @@ class State:
         self._project: Project | None = None
         self._store: TraceStore | None = None
         self._lock = threading.Lock()
+        self.array_cache: dict = {}
 
     @property
     def project(self) -> Project:
@@ -134,49 +135,55 @@ def create_app(root: str | Path, db: str | Path) -> FastAPI:
             raise HTTPException(404, "unknown value")
         return v
 
-    @app.get("/api/values/{value_id}/render")
-    def render(value_id: int, sel: str = "", mode: str = "auto", cmap: str = "auto",
-               channel_axis: int | None = None):
-        s = store_or_404()
-        v = s.value(value_id)
-        if v is None or "data" not in v:
-            raise HTTPException(404, "no array data stored for this value")
-        blob = s.blob(v["data"]["blob"])
-        if blob is None:
-            raise HTTPException(404, "array data missing")
+    def load_array(blob_id: int):
+        """Decoded arrays are cached; slicing a big tensor repeatedly stays fast."""
         try:
             from ..values import arrays as A
         except ImportError:
             raise HTTPException(501, "numpy is required to render arrays")
-        arr = A.decode_npy(blob[1])
+        arr = state.array_cache.get(blob_id)
+        if arr is None:
+            b = store_or_404().blob(blob_id)
+            if b is None or b[0] != "application/x-npy+zlib":
+                raise HTTPException(404, "no array data under this id")
+            arr = A.decode_npy(b[1])
+            state.array_cache[blob_id] = arr
+            while len(state.array_cache) > 16:
+                state.array_cache.pop(next(iter(state.array_cache)))
+        return A, arr
+
+    @app.get("/api/arrays/{blob_id}/render")
+    def render(blob_id: int, sel: str = "", mode: str = "auto", cmap: str = "auto",
+               channel_axis: int | None = None):
+        A, arr = load_array(blob_id)
         try:
             result = A.render_selection(arr, sel, mode, cmap, channel_axis)
-        except (ValueError, IndexError) as exc:
+            sub = arr[A.parse_selection(sel, arr.ndim)]
+        except (ValueError, IndexError, TypeError) as exc:
             raise HTTPException(400, str(exc))
         if result is None:
             raise HTTPException(400, "nothing to render")
         png, w, h, info_ = result
-        sub = arr[A.parse_selection(sel, arr.ndim)]
         headers = {"X-Render-Info": _header_json({**info_, "width": w, "height": h,
-                                                  "shape": list(sub.shape)})}
+                                                  "shape": list(sub.shape)}),
+                   "Access-Control-Expose-Headers": "X-Render-Info"}
         return Response(png, media_type="image/png", headers=headers)
 
-    @app.get("/api/values/{value_id}/cells")
-    def cells(value_id: int, sel: str = "", max_cells: int = Query(400, le=10000)):
+    @app.get("/api/arrays/{blob_id}/cells")
+    def cells(blob_id: int, sel: str = "", max_cells: int = Query(65536, le=262144)):
         """Raw numbers of a <=2-D selection, for hover read-outs and tables."""
-        s = store_or_404()
-        v = s.value(value_id)
-        if v is None or "data" not in v:
-            raise HTTPException(404, "no array data stored for this value")
-        from ..values import arrays as A
-        arr = A.decode_npy(s.blob(v["data"]["blob"])[1])
-        sub = arr[A.parse_selection(sel, arr.ndim)]
+        A, arr = load_array(blob_id)
+        try:
+            sub = arr[A.parse_selection(sel, arr.ndim)]
+        except (ValueError, IndexError, TypeError) as exc:
+            raise HTTPException(400, str(exc))
         if sub.ndim > 2:
             raise HTTPException(400, "select at most 2 dimensions")
+        if sub.dtype.kind == "c":
+            sub = abs(sub)
         flat = sub.reshape(-1)[:max_cells]
         return {"shape": list(sub.shape), "values": [_num(x) for x in flat.tolist()],
                 "truncated": sub.size > max_cells}
-
     @app.get("/api/blobs/{blob_id}")
     def blob(blob_id: int):
         b = store_or_404().blob(blob_id)

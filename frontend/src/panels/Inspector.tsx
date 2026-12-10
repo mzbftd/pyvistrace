@@ -1,0 +1,224 @@
+import { useMemo } from "react";
+import { api, type Call } from "../api";
+import { useApp } from "../state";
+import { childrenAtStep, localsAt, useAsync, useCall, useSteps } from "../hooks";
+import { KIND_ICON, KIND_LABEL, callLabel, displayName, fmtDuration, isFlowKind, resolveNode } from "../format";
+import { ValueById, ValueChip, ValueRow } from "../values/ValueView";
+
+function NodeLink({ id }: { id: string }) {
+  const { project, setFocus, select } = useApp();
+  const n = project?.nodes[id];
+  if (!n) return <span className="muted">{id}</span>;
+  return (
+    <button
+      className="link"
+      onClick={() => select({ type: "node", id })}
+      onDoubleClick={() => setFocus(isFlowKind(n.kind) || n.children.length ? id : n.parent ?? id)}
+      title={id}
+    >
+      {KIND_ICON[n.kind]} {n.qualname && n.kind !== "module" ? n.qualname : displayName(n)}
+    </button>
+  );
+}
+
+function NodeInfo({ id }: { id: string }) {
+  const { project, overview, setFocus } = useApp();
+  const n = project?.nodes[id];
+  const rel = useMemo(() => {
+    const callers = new Map<string, number>(), callees = new Map<string, number>();
+    if (!project) return { callers, callees };
+    for (const e of project.call_edges) {
+      if (e.target === id) callers.set(e.source, callers.get(e.source) ?? 0);
+      if (e.source === id) callees.set(e.target, callees.get(e.target) ?? 0);
+    }
+    for (const e of overview?.edges ?? []) {
+      if (e.target === id) callers.set(e.source, (callers.get(e.source) ?? 0) + (e.count ?? 0));
+      if (e.source === id) callees.set(e.target, (callees.get(e.target) ?? 0) + (e.count ?? 0));
+    }
+    return { callers, callees };
+  }, [project, overview, id]);
+  if (!n || !project) return null;
+  const st = overview?.node_stats[id];
+  const list = (m: Map<string, number>) =>
+    [...m.entries()].sort((a, b) => b[1] - a[1]).map(([k, c]) => (
+      <div key={k} className="rel-row">
+        <NodeLink id={resolveNode(project, k) ?? k} />
+        <span className="muted">{c ? `${c.toLocaleString()}×` : "static"}</span>
+      </div>
+    ));
+  return (
+    <div className="inspector-section">
+      <h3>
+        <span className="kind-icon">{KIND_ICON[n.kind]}</span> {n.qualname && n.kind !== "module" ? n.qualname : displayName(n)}
+      </h3>
+      <div className="muted">
+        {KIND_LABEL[n.kind]}
+        {n.file && ` · ${n.file}${n.lineno && n.kind !== "module" ? `:${n.lineno}` : ""}`}
+        {n.module && n.kind === "module" && ` · import ${n.module}`}
+      </div>
+      {n.signature && <pre className="code">{n.is_async ? "async " : ""}def {n.name}{n.signature}</pre>}
+      {n.decorators?.length ? <div className="muted">decorators: {n.decorators.map((d) => `@${d}`).join(" ")}</div> : null}
+      {n.doc && <p className="doc">{n.doc}</p>}
+      {project.errors[id] && <div className="error">{project.errors[id]}</div>}
+      {st && (
+        <div className="stats">
+          <div><span>calls</span><b>{st.calls.toLocaleString()}</b></div>
+          <div><span>total time</span><b>{fmtDuration(st.total_time)}</b></div>
+          <div><span>avg</span><b>{fmtDuration(st.total_time / Math.max(1, st.calls))}</b></div>
+          {st.errors > 0 && <div className="warn"><span>raised</span><b>{st.errors}</b></div>}
+        </div>
+      )}
+      <button className="primary" onClick={() => setFocus(id)}>
+        {isFlowKind(n.kind) ? "Open control flow" : "Open"}
+      </button>
+      {rel.callers.size > 0 && (<><h4>Called by</h4>{list(rel.callers)}</>)}
+      {rel.callees.size > 0 && (<><h4>Calls</h4>{list(rel.callees)}</>)}
+    </div>
+  );
+}
+
+function CallHeader({ call }: { call: Call }) {
+  const { project, openCall } = useApp();
+  return (
+    <>
+      <div className="call-path">
+        {call.path?.map((p) => (
+          <span key={p.id}>
+            <button className="link" onClick={() => project && openCall(p.id, resolveNode(project, p.node_id) ?? p.node_id)}>
+              {callLabel(project, { ...p, file: undefined })}
+            </button>
+            <span className="muted"> › </span>
+          </span>
+        ))}
+      </div>
+      <h3>
+        {callLabel(project, call)}
+        {call.kind === "resume" && <span className="badge">resume</span>}
+        {call.yielded ? <span className="badge">yield</span> : null}
+      </h3>
+      <div className="muted">
+        call #{call.id} · {call.file}:{call.line} · {fmtDuration(call.duration)} · thread {call.thread}
+        {call.truncated ? " · steps truncated" : ""}
+      </div>
+    </>
+  );
+}
+
+function CallInspector({ id }: { id: number }) {
+  const { activeCall, setActiveCall, stepIdx, project, setFocus, focus, openCall } = useApp();
+  const { data: call, error } = useCall(id);
+  const isActive = activeCall === id;
+  const { data: steps } = useSteps(isActive ? id : null);
+  if (error) return <div className="error">{error}</div>;
+  if (!call || !project) return <div className="muted">loading…</div>;
+  const nodeId = resolveNode(project, call.node_id) ?? call.node_id;
+  const locals = isActive && steps ? localsAt(call, steps, stepIdx) : [];
+  const kids = isActive && steps ? childrenAtStep(steps, stepIdx) : [];
+  return (
+    <div className="inspector-section">
+      <CallHeader call={call} />
+      {!isActive && (
+        <button
+          className="primary"
+          onClick={() => {
+            if (focus !== nodeId) setFocus(nodeId);
+            setActiveCall(id);
+          }}
+        >
+          Step through this call
+        </button>
+      )}
+      <h4>In: arguments</h4>
+      {call.args.length === 0 && <div className="muted">none</div>}
+      {call.args.map((a) => <ValueRow key={a.name} name={a.name} v={a.value} />)}
+      <h4>{call.exc ? "Out: raised" : call.yielded ? "Out: yielded" : "Out: returned"}</h4>
+      {call.exc ? <ValueRow name="exception" v={call.exc} defaultOpen /> : <ValueRow name="return" v={call.ret} />}
+      {isActive && steps && (
+        <>
+          <h4>
+            Locals after step {stepIdx + 1}
+            {steps.steps[stepIdx] && <span className="muted"> · line {steps.steps[stepIdx].line}</span>}
+          </h4>
+          {locals.length === 0 && <div className="muted">none</div>}
+          {locals.map((l) => (
+            <ValueRow key={l.name} name={l.name} v={l.value} highlight={l.changedAt === stepIdx} />
+          ))}
+          {kids.length > 0 && (
+            <>
+              <h4>Calls made by this line</h4>
+              {kids.map((k) => (
+                <div key={k.id} className="rel-row">
+                  <button className="link" onClick={() => openCall(k.id, resolveNode(project, k.node_id) ?? k.node_id)}>
+                    ƒ {k.qualname}
+                  </button>
+                  <span className="muted">#{k.id}</span>
+                </div>
+              ))}
+            </>
+          )}
+        </>
+      )}
+      {(call.n_children ?? 0) > 0 && <div className="muted">{call.n_children} direct child calls (see call tree below)</div>}
+    </div>
+  );
+}
+
+function EdgeCalls({ source, target }: { source: string; target: string }) {
+  const { runId, project, openCall } = useApp();
+  const { data, error } = useAsync(() => (runId === null ? null : api.edgeCalls(runId, source, target)), [runId, source, target]);
+  if (!project) return null;
+  return (
+    <div className="edge-pair">
+      <div className="edge-pair-head">
+        <NodeLink id={resolveNode(project, source) ?? source} /> <span className="muted">→</span>{" "}
+        <NodeLink id={resolveNode(project, target) ?? target} />
+      </div>
+      {error && <div className="error">{error}</div>}
+      {data && data.length === 0 && <div className="muted">only a static edge: no calls recorded</div>}
+      {data?.map((c) => (
+        <div key={c.id} className="edge-call" onClick={() => openCall(c.id, resolveNode(project, c.node_id) ?? c.node_id)}>
+          <div className="edge-in">
+            {c.args.filter((a) => a.name !== "self").map((a) => (
+              <span key={a.name} className="arg"><span className="vname">{a.name}</span>=<ValueChip v={a.value} /></span>
+            ))}
+          </div>
+          <div className="edge-out">
+            → {c.exc ? <ValueChip v={c.exc} /> : <ValueChip v={c.ret} />}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function EdgeInspector({ pairs, from, to }: { pairs: [string, string][]; from: string; to: string }) {
+  const { project } = useApp();
+  if (!project) return null;
+  return (
+    <div className="inspector-section">
+      <h3>
+        {displayName(project.nodes[from])} → {displayName(project.nodes[to])}
+      </h3>
+      <div className="muted">Data passed along this edge, per call: in (arguments) → out (return value). Click a call to open it.</div>
+      {pairs.slice(0, 12).map(([s, t]) => <EdgeCalls key={`${s}→${t}`} source={s} target={t} />)}
+      {pairs.length > 12 && <div className="muted">+{pairs.length - 12} more function pairs</div>}
+    </div>
+  );
+}
+
+export function Inspector() {
+  const { selection, focus } = useApp();
+  let body;
+  if (!selection) body = focus ? <NodeInfo id={focus} /> : null;
+  else if (selection.type === "node") body = <NodeInfo id={selection.id} />;
+  else if (selection.type === "call") body = <CallInspector id={selection.id} />;
+  else if (selection.type === "edge") body = <EdgeInspector pairs={selection.pairs} from={selection.from} to={selection.to} />;
+  else
+    body = (
+      <div className="inspector-section">
+        <h3>{selection.title}</h3>
+        <ValueById id={selection.value.id} />
+      </div>
+    );
+  return <div className="inspector">{body}</div>;
+}

@@ -65,7 +65,8 @@ def test_array_render(tmp_path):
     assert v["shape"] == [2, 3, 8, 8]
     img = c.get(f"/api/blobs/{v['image']['blob']}")
     assert img.headers["content-type"] == "image/png"
-    r = c.get(f"/api/values/{vid}/render", params={"sel": "1,:,:,:", "mode": "rgb", "channel_axis": 0})
+    data_blob = v["data"]["blob"]
+    r = c.get(f"/api/arrays/{data_blob}/render", params={"sel": "1,:,:,:", "mode": "rgb", "channel_axis": 0})
     assert r.status_code == 200 and r.content[:4] == b"\x89PNG"
-    cells = c.get(f"/api/values/{vid}/cells", params={"sel": "0,0,:,:"}).json()
+    cells = c.get(f"/api/arrays/{data_blob}/cells", params={"sel": "0,0,:,:"}).json()
     assert cells["shape"] == [8, 8] and cells["values"][9] == 9.0

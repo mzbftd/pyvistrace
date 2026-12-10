@@ -1,3 +1,107 @@
 # pygraph
 
-Stellt Python-Projekte grafisch in einer Weboberfläche dar, von Paketen und Modulen bis hinunter zu einzelnen Anweisungen, zusammen mit den Daten, die zwischen Funktionen fließen.
+Stellt Python-Projekte grafisch in einer Weboberfläche dar, von Paketen und Modulen bis hinunter zu einzelnen Anweisungen. Dazu zeigt es die echten Daten, die zwischen Funktionen fließen: was in einen Aufruf hineingeht, was herauskommt und wie sich jede Variable Zeile für Zeile ändert. NumPy-Arrays und PyTorch-Tensoren erscheinen als Bilder, mit Statistik, Histogramm und frei wählbaren Schnitten durch beliebig viele Dimensionen.
+
+Läuft auf Windows, macOS und Linux mit Python 3.10 bis 3.14.
+
+## Installation
+
+```bash
+pip install git+https://github.com/mzbftd/pygraph.git
+```
+
+Für die Entwicklung im geklonten Repo:
+
+```bash
+pip install -e ".[dev]"
+```
+
+Die Weboberfläche liegt fertig gebaut im Paket. Node.js braucht man nur, um das Frontend zu ändern.
+
+## Benutzung
+
+```bash
+# 1. Programm unter Aufzeichnung ausführen (Argumente gehen an das Skript)
+pygraph run mein_projekt/main.py --epochs 3
+pygraph run -m mein_paket.cli         # oder als Modul
+
+# 2. Oberfläche öffnen
+pygraph serve mein_projekt            # öffnet http://127.0.0.1:8765
+
+# optional: nur die statische Struktur als JSON
+pygraph analyze mein_projekt
+```
+
+Die Aufzeichnung liegt in `<projekt>/.pygraph/trace.db` (SQLite). Jeder `pygraph run` legt einen neuen Lauf an; in der Oberfläche wählt man ihn oben rechts aus.
+
+Die Wurzel des Projekts ist der nächste übergeordnete Ordner mit `pyproject.toml`, `setup.py`, `.git` oder `requirements.txt`. Mit `--root` lässt sie sich direkt angeben. Aufgezeichnet wird nur Code innerhalb der Wurzel; Bibliotheken wie NumPy oder Torch laufen ungebremst. Ruft eine Bibliothek Projektcode zurück, zum Beispiel `nn.Module.__call__` → `forward`, erscheint das trotzdem als Aufrufkante.
+
+## Die Oberfläche
+
+| Bereich | Inhalt |
+|---|---|
+| Links | Projektbaum mit Suche; die Zahl ist die Anzahl der Aufrufe im gewählten Lauf |
+| Mitte, Architektur | Kinder des gewählten Knotens als Graph. Blaue Kanten sind zur Laufzeit beobachtete Aufrufe (Dicke und Zahl = Häufigkeit), graue gestrichelte stammen aus der statischen Analyse. Gestrichelte Kästen liegen außerhalb des aktuellen Ausschnitts. Doppelklick geht eine Ebene tiefer. |
+| Mitte, Funktion | Kontrollflussgraph der Anweisungen (Verzweigungen, Schleifen, `try`, `return`, `raise`) neben dem Quelltext. Ausführungszähler je Zeile; im Quelltext stehen neben jeder Zeile die Werte, die sie gesetzt hat. |
+| Unten | Alle aufgezeichneten Aufrufe der Funktion mit Argumenten → Rückgabewert, oder der komplette Aufrufbaum des Laufs |
+| Rechts | Inspektor: Argumente (rein), Rückgabewert oder Exception (raus), lokale Variablen nach dem aktuellen Schritt (geänderte sind markiert) und die Aufrufe, die diese Zeile ausgelöst hat |
+
+Bedienung:
+- Einen Aufruf unten anklicken, dann mit ← / → (oder dem Schieberegler) Anweisung für Anweisung durchgehen. Ein Klick auf eine Quelltextzeile springt zu ihrer nächsten Ausführung.
+- Eine Kante im Architekturgraphen anklicken: Für jeden Aufruf entlang dieser Kante werden Argumente und Rückgabewert angezeigt.
+- Werte aufklappen: Listen, Dicts, Objekte und Dataclasses als Baum; Arrays und Tensoren als Bild.
+
+### Arrays und Tensoren
+
+- 2-D als Heatmap (viridis; bei Werten beiderseits von 0 automatisch eine divergierende Skala), `HxWx3`/`CxHxW` als RGB-Bild, `CxHxW` mit vielen Kanälen als Kanalraster
+- Beliebige Dimensionen: pro Achse festlegen, ob sie angezeigt oder auf einen Index fixiert wird
+- Zoom mit scharfen Pixeln, Farbleiste, Wert unter dem Mauszeiger
+- Min, Max, Mittelwert, Standardabweichung, Anzahl NaN/Inf, Histogramm; 1-D-Daten als Linienplot
+- Tensoren zusätzlich mit `device`, `requires_grad`, `grad_fn` und Gradientenstatistik; `nn.Module` mit Parametertabelle
+- Pandas-DataFrames als Tabelle, PIL-Bilder als Bild
+
+## Grenzen und Stellschrauben
+
+Aufzeichnen kostet Zeit. Im mitgelieferten Bildbeispiel dauert ein Lauf mit Zeilenschritten etwa 6,5-mal so lange wie ohne Aufzeichnung (1,37 s statt 0,21 s), mit `--no-lines` etwa 1,4-mal so lange. Code mit langen reinen Python-Schleifen wird stärker gebremst, weil nach jeder Zeile die lokalen Variablen geprüft werden. Deshalb gibt es Grenzen:
+
+| Option | Standard | Wirkung |
+|---|---|---|
+| `--max-calls` | 200 000 | maximale Zahl aufgezeichneter Aufrufe pro Lauf |
+| `--max-steps` | 2 000 | Zeilenschritte pro Aufruf |
+| `--max-line-hits` | 50 | Ausführungen derselben Zeile pro Aufruf (Schleifen) |
+| `--max-array-mb` | 16 | Arrays bis zu dieser Größe werden komplett für Schnitte gespeichert; größere nur als Statistik und Vorschau |
+| `--no-lines` | aus | nur Aufrufe, keine Zeilenschritte (deutlich schneller) |
+| `--include` / `--exclude` | | zusätzliche bzw. ausgenommene Pfade |
+
+Weitere Punkte:
+- Werte werden zum Zeitpunkt des Ereignisses kopiert, spätere Änderungen beeinflussen die Aufzeichnung nicht. Schnappschüsse rufen keine Properties auf. `__repr__` eigener Klassen wird aufgerufen, Fehler darin werden abgefangen.
+- Mutationen werden bei Listen, Dicts, Objektattributen, NumPy-Arrays (Prüfsumme) und Tensoren (`_version`) erkannt.
+- Comprehensions und Generator-Ausdrücke erscheinen nicht als eigene Aufrufe; ihre Wirkung sieht man in der umgebenden Funktion.
+- Ab Python 3.12 nutzt der Tracer `sys.monitoring` (PEP 669), davor `sys.settrace`.
+
+## Entwicklung
+
+```bash
+pip install -e ".[dev]"
+pytest
+
+cd frontend
+npm install
+npm run dev      # Vite auf :5173, leitet /api an pygraph serve (:8765) weiter
+npm run build    # schreibt nach src/pygraph/web/static
+```
+
+Aufbau:
+
+```
+src/pygraph/
+  analyzer/   Struktur, Kontrollflussgraph, statischer Aufrufgraph (ast)
+  tracer/     Recorder + Backends (sys.monitoring / sys.settrace), Runner
+  values/     Schnappschüsse aller Typen, Array-Rendering, PNG-Encoder
+  store/      SQLite-Ablage (Läufe, Aufrufe, Schritte, Werte, Blobs)
+  server/     FastAPI-API + Auslieferung der Oberfläche
+frontend/     React + TypeScript + React Flow + ELK
+examples/     image_pipeline (NumPy), torch_cnn (PyTorch)
+```
+
+Das gebaute Frontend unter `src/pygraph/web/static` ist eingecheckt, damit `pip install git+…` ohne Node funktioniert. Nach Änderungen am Frontend also `npm run build` ausführen und das Ergebnis mit committen.

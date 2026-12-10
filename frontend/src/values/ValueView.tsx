@@ -1,0 +1,201 @@
+import { useState } from "react";
+import { api, type ValueData, type ValueSummary } from "../api";
+import { useAsync } from "../hooks";
+import { shortType } from "../format";
+import { ArrayView } from "./ArrayView";
+import { Histogram, LinePlot } from "./charts";
+
+const KIND_CLASS: Record<string, string> = {
+  int: "num", float: "num", complex: "num", bool: "kw", none: "kw", str: "str",
+  exception: "err", ndarray: "arr", tensor: "arr",
+};
+
+/** One-line chip: type + repr (+ thumbnail). */
+export function ValueChip({ v }: { v: ValueSummary | ValueData | null }) {
+  if (!v) return <span className="muted">–</span>;
+  const thumb = (v as ValueSummary).thumb ?? (v as ValueData).image?.blob;
+  return (
+    <span className={`vchip k-${KIND_CLASS[v.kind] ?? "obj"}`} title={`${v.type}: ${v.repr}`}>
+      {thumb ? <img className="thumb" src={api.blobUrl(thumb)} alt="" /> : null}
+      <span className="vtype">{shortType(v.type)}</span>
+      <span className="vrepr">{v.repr}</span>
+    </span>
+  );
+}
+
+/** Expandable row: name, chip; click to load the full snapshot. */
+export function ValueRow({ name, v, highlight, defaultOpen = false }: {
+  name: string; v: ValueSummary | null; highlight?: boolean; defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className={`vrow${highlight ? " changed" : ""}`}>
+      <div className="vrow-head" onClick={() => v && setOpen(!open)}>
+        <span className="caret">{v ? (open ? "▾" : "▸") : " "}</span>
+        <span className="vname">{name}</span>
+        <ValueChip v={v} />
+      </div>
+      {open && v && (
+        <div className="vrow-body">
+          <ValueById id={v.id} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ValueById({ id }: { id: number }) {
+  const { data, error } = useAsync(() => api.value(id), [id]);
+  if (error) return <div className="error">{error}</div>;
+  if (!data) return <div className="muted">loading…</div>;
+  return <ValueBody data={data} depth={0} />;
+}
+
+function Nested({ name, data, depth }: { name: string; data: ValueData; depth: number }) {
+  const expandable = !["none", "bool", "int", "float", "complex", "leaf", "function", "class", "module"].includes(data.kind)
+    && !(data.kind === "str" && (data.len ?? 0) <= 80);
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="vrow nested">
+      <div className="vrow-head" onClick={() => expandable && setOpen(!open)}>
+        <span className="caret">{expandable ? (open ? "▾" : "▸") : " "}</span>
+        <span className="vname">{name}</span>
+        <ValueChip v={data} />
+      </div>
+      {open && (
+        <div className="vrow-body">
+          <ValueBody data={data} depth={depth + 1} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ValueBody({ data, depth }: { data: ValueData; depth: number }) {
+  switch (data.kind) {
+    case "ndarray":
+    case "tensor":
+      if (data.shape) return <ArrayView data={data} />;
+      return <pre className="code">{JSON.stringify(data.values ?? data.repr)}</pre>;
+    case "str":
+      return (
+        <div>
+          <div className="muted">{data.len?.toLocaleString()} characters{data.truncated ? " (truncated)" : ""}</div>
+          <pre className="code wrap">{data.value}</pre>
+        </div>
+      );
+    case "bytes":
+      return (
+        <div>
+          <div className="muted">{data.len?.toLocaleString()} bytes</div>
+          <pre className="code wrap">{data.hex}</pre>
+        </div>
+      );
+    case "sequence":
+    case "set":
+      return (
+        <div className="vlist">
+          <div className="muted">
+            {data.type} · {data.len?.toLocaleString()} items{data.truncated ? ` (showing ${data.items.length})` : ""}
+          </div>
+          {(data.items as ValueData[]).map((it, i) => (
+            <Nested key={i} name={data.fields?.[i] ?? (data.kind === "set" ? "•" : `[${i}]`)} data={it} depth={depth} />
+          ))}
+        </div>
+      );
+    case "mapping":
+      return (
+        <div className="vlist">
+          <div className="muted">
+            {data.type} · {data.len?.toLocaleString()} entries{data.truncated ? ` (showing ${data.entries.length})` : ""}
+          </div>
+          {(data.entries as [string, ValueData][]).map(([k, v], i) => (
+            <Nested key={i} name={k} data={v} depth={depth} />
+          ))}
+        </div>
+      );
+    case "object":
+      return (
+        <div className="vlist">
+          <div className="muted">{data.type}</div>
+          {(data.attrs as [string, ValueData][]).length === 0 && <div className="muted">no attributes</div>}
+          {(data.attrs as [string, ValueData][]).map(([k, v]) => (
+            <Nested key={k} name={`.${k}`} data={v} depth={depth} />
+          ))}
+          {data.truncated && <div className="muted">… more attributes</div>}
+        </div>
+      );
+    case "nn_module":
+      return (
+        <div className="vlist">
+          <div className="muted">
+            {data.type} · {data.param_count.toLocaleString()} parameters · {data.training ? "train" : "eval"} mode
+          </div>
+          <table className="kv-table">
+            <thead><tr><th>parameter</th><th>shape</th><th>dtype</th></tr></thead>
+            <tbody>
+              {(data.params as { name: string; shape: number[]; dtype: string; requires_grad: boolean }[]).map((p) => (
+                <tr key={p.name}>
+                  <td>{p.name}</td>
+                  <td>({p.shape.join(", ")})</td>
+                  <td>{p.dtype}{p.requires_grad ? "" : " (frozen)"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <details><summary>module tree</summary><pre className="code">{data.text}</pre></details>
+        </div>
+      );
+    case "dataframe":
+      return (
+        <div className="vlist">
+          <div className="muted">{data.shape[0].toLocaleString()} rows × {data.shape[1]} columns{data.truncated ? " (first rows shown)" : ""}</div>
+          <div className="table-scroll">
+            <table className="kv-table">
+              <thead>
+                <tr><th></th>{(data.columns as string[]).map((c, i) => <th key={i} title={data.dtypes[i]}>{c}<div className="muted">{data.dtypes[i]}</div></th>)}</tr>
+              </thead>
+              <tbody>
+                {(data.rows as string[][]).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    case "series":
+      return (
+        <div className="vlist">
+          <div className="muted">{data.len.toLocaleString()} values · {data.dtype}</div>
+          {data.series && <LinePlot values={data.series.values} xStep={data.series.x_step} />}
+          {data.hist && <Histogram edges={data.hist.edges} counts={data.hist.counts} />}
+          <table className="kv-table"><tbody>{(data.head as string[][]).map(([i, v], k) => <tr key={k}><td>{i}</td><td>{v}</td></tr>)}</tbody></table>
+        </div>
+      );
+    case "image":
+      return (
+        <div>
+          <div className="muted">{data.mode} · {data.size.join(" × ")} px</div>
+          <div className="img-wrap"><img className="array-img" src={api.blobUrl(data.image.blob)} alt="image" /></div>
+        </div>
+      );
+    case "exception":
+      return (
+        <div className="exc">
+          <div className="error"><b>{data.type}</b>: {data.message}</div>
+          {(data.traceback as { file: string; line: number; name: string; code: string }[]).map((f, i) => (
+            <div key={i} className="tb-frame">
+              <span className="muted">{f.file.split(/[\\/]/).slice(-2).join("/")}:{f.line}</span> in <b>{f.name}</b>
+              {f.code && <pre className="code">{f.code}</pre>}
+            </div>
+          ))}
+        </div>
+      );
+    default:
+      return (
+        <div>
+          <pre className="code wrap">{data.repr}</pre>
+          {data.error && <div className="error">snapshot error: {data.error}</div>}
+        </div>
+      );
+  }
+}
