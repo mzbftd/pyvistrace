@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Call } from "../api";
 import { useApp } from "../state";
 import { callLabel, callTag, fmtDuration, resolveNode, showsCode } from "../format";
@@ -33,6 +33,8 @@ function CallsOfNode({ nodeId }: { nodeId: string }) {
   const [err, setErr] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [q, setQ] = useState(""); // debounced
+  const activeCallRef = useRef(activeCall);
+  activeCallRef.current = activeCall;
 
   useEffect(() => {
     const t = setTimeout(() => setQ(query.trim()), 250);
@@ -49,6 +51,8 @@ function CallsOfNode({ nodeId }: { nodeId: string }) {
       if (cancelled) return;
       setItems(r.items);
       setTotal(r.total);
+      // a single recorded call (scripts, main functions): open it right away
+      if (!q && r.total === 1 && activeCallRef.current === null) openCall(r.items[0].id, nodeId);
     }).catch((e) => !cancelled && setErr(String(e.message ?? e)));
     return () => {
       cancelled = true;
