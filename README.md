@@ -47,15 +47,19 @@ Die Wurzel des Projekts ist der nächste übergeordnete Ordner mit `pyproject.to
 | Bereich | Inhalt |
 |---|---|
 | Links | Projektbaum mit Suche; die Zahl ist die Anzahl der Aufrufe im gewählten Lauf |
-| Mitte, Architektur | Kinder des gewählten Knotens als Graph. Blaue Kanten sind zur Laufzeit beobachtete Aufrufe (Dicke und Zahl = Häufigkeit), graue gestrichelte stammen aus der statischen Analyse. Gestrichelte Kästen liegen außerhalb des aktuellen Ausschnitts. Doppelklick geht eine Ebene tiefer. |
-| Mitte, Funktion | Kontrollflussgraph der Anweisungen (Verzweigungen, Schleifen, `try`, `return`, `raise`) neben dem Quelltext. Ausführungszähler je Zeile; im Quelltext stehen neben jeder Zeile die Werte, die sie gesetzt hat. |
+| Mitte, Architektur | Kinder des gewählten Knotens als Graph. Farbige Kanten sind zur Laufzeit beobachtete Aufrufe, gefärbt nach **Aufrufkette**: Alles, was ein von außen kommender Aufruf in dieser Ansicht auslöst, hat dieselbe Farbe und denselben Buchstaben (A, B, C …; ab der vierten Kette grau). Die Legende oben links hebt eine Kette beim Überfahren hervor. Graue gestrichelte Kanten stammen nur aus der statischen Analyse. Gestrichelte Kästen liegen außerhalb des aktuellen Ausschnitts. Doppelklick geht eine Ebene tiefer. |
+| Mitte, Funktion | Kontrollflussgraph der Anweisungen (Verzweigungen, Schleifen, `try`, `match`, `with`, `return`, `raise`) in Code-Reihenfolge neben dem Quelltext. Ausführungszähler je Zeile; der Weg des gewählten Aufrufs ist blau; im Quelltext stehen neben jeder Zeile die Werte, die sie gesetzt hat. |
+| Mitte, Modul | Umschalter "Structure / Code flow": die Funktionen und Klassen des Moduls, oder sein Code auf oberster Ebene Schritt für Schritt. Skripte ohne Funktionen öffnen direkt im Code-Ablauf. |
 | Unten | Alle aufgezeichneten Aufrufe der Funktion mit Argumenten → Rückgabewert, oder der komplette Aufrufbaum des Laufs |
-| Rechts | Inspektor: Argumente (rein), Rückgabewert oder Exception (raus), lokale Variablen nach dem aktuellen Schritt (geänderte sind markiert) und die Aufrufe, die diese Zeile ausgelöst hat |
+| Rechts | Inspektor: Argumente (rein), Rückgabewert, `yield`-Wert oder Exception (raus), lokale Variablen nach dem aktuellen Schritt (geänderte sind markiert), die Aufrufe, die diese Zeile ausgelöst hat, und alle Kind-Aufrufe |
 
 Bedienung:
 - Einen Aufruf unten anklicken, dann mit ← / → (oder dem Schieberegler) Anweisung für Anweisung durchgehen. Ein Klick auf eine Quelltextzeile springt zu ihrer nächsten Ausführung.
 - Eine Kante im Architekturgraphen anklicken: Für jeden Aufruf entlang dieser Kante werden Argumente und Rückgabewert angezeigt.
 - Werte aufklappen: Listen, Dicts, Objekte und Dataclasses als Baum; Arrays und Tensoren als Bild.
+- "history" an einer lokalen Variablen: alle Werte, die sie während des Aufrufs hatte, mit Zeile; Zahlen auch als Kurve. Ein Klick springt zu dem Schritt.
+- Kästen lassen sich verschieben; die Anordnung merkt sich der Browser pro Ansicht. "Auto layout" stellt die automatische Anordnung wieder her.
+- Wird bei offener Seite ein neuer Lauf aufgezeichnet, erscheint oben "New run N: show".
 
 ### Arrays und Tensoren
 
