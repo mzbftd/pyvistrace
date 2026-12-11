@@ -302,7 +302,11 @@ export function ArchitectureView() {
   // Selecting the node that was just opened must not grey out its children:
   // only dim when the selected node is visible in this graph.
   const selectedId = selection?.type === "node" && shownIds.has(selection.id) ? selection.id : null;
-  const activeChain = pinnedChain ?? hoverChain;
+  // a clicked edge stays highlighted while the inspector shows its calls
+  const selEdge = selection?.type === "edge" && shownIds.has(selection.from) && shownIds.has(selection.to) ? selection : null;
+  const selFrom = selEdge?.from ?? null, selTo = selEdge?.to ?? null;
+  const activeChain = pinnedChain ?? hoverChain ?? selEdge?.chain ?? null;
+  const isSelEdge = (e: { source: string; target: string }) => e.source === selFrom && e.target === selTo;
 
   const highlight = useMemo(() => {
     if (!model) return null;
@@ -311,6 +315,7 @@ export function ArchitectureView() {
       for (const e of model.edges) if (e.chain === activeChain) { s.add(e.source); s.add(e.target); }
       return s;
     }
+    if (selFrom && selTo) return new Set([selFrom, selTo]);
     if (selectedId) {
       const s = new Set([selectedId]);
       for (const e of model.edges) {
@@ -320,7 +325,7 @@ export function ArchitectureView() {
       return s;
     }
     return null;
-  }, [model, activeChain, selectedId]);
+  }, [model, activeChain, selectedId, selFrom, selTo]);
 
   if (!project || !focus || !model) return null;
   if (!positions) return <div className="center-msg">Laying out…</div>;
@@ -366,6 +371,7 @@ export function ArchitectureView() {
     const color = runtime ? chainColor(e.chain!) : STATIC;
     let dim = false;
     if (activeChain !== null) dim = e.chain !== activeChain;
+    else if (selFrom) dim = !isSelEdge(e);
     else if (selectedId) dim = e.source !== selectedId && e.target !== selectedId;
     return {
       id: `e${i}`,
@@ -379,7 +385,7 @@ export function ArchitectureView() {
         label: runtime ? `${chainLetter(e.chain!)} · ${e.count.toLocaleString()}×` : null,
         dashed: !runtime,
         dim,
-        emphasis: activeChain !== null && e.chain === activeChain,
+        emphasis: activeChain !== null ? e.chain === activeChain : isSelEdge(e),
         edge: e,
       },
       markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
