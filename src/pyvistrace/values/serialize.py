@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import dataclasses
 import itertools
+import math
 import reprlib
 import sys
 import threading
@@ -328,7 +329,7 @@ class Serializer:
                     "shape": list(t.shape), "error": str(exc), **extra}
         if np is None:
             try:
-                import numpy as np  # noqa: F401  # torch without numpy loaded yet
+                import numpy as np  # torch without numpy loaded yet
             except ImportError:
                 vals = x.reshape(-1)[: self.limits.max_items].tolist()
                 return {"kind": "tensor", "type": tname, "repr": f"tensor{list(t.shape)}",
@@ -479,7 +480,7 @@ def _tolist(arr):
 
 def _clean_floats(x):
     if isinstance(x, float):
-        return x if x == x and x not in (float("inf"), float("-inf")) else repr(x)
+        return x if math.isfinite(x) else repr(x)
     if isinstance(x, complex):
         return repr(x)
     if isinstance(x, list):

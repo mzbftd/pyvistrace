@@ -6,6 +6,12 @@ Stellt Python-Projekte grafisch in einer Weboberfläche dar, von Paketen und Mod
 
 Läuft auf Windows, macOS und Linux mit Python 3.10 bis 3.14.
 
+![Funktionen eines Moduls und die Aufrufketten zwischen ihnen](https://raw.githubusercontent.com/mzbftd/pyvistrace/main/docs/screenshots/structure.png)
+
+![Schrittweise durch einen aufgezeichneten Aufruf: Kontrollfluss, Quelltext und die Werte nach jeder Zeile](https://raw.githubusercontent.com/mzbftd/pyvistrace/main/docs/screenshots/debugger.png)
+
+![Ein NumPy-Array aus der Aufzeichnung, mit Statistik und Heatmap](https://raw.githubusercontent.com/mzbftd/pyvistrace/main/docs/screenshots/array.png)
+
 ## Installation
 
 ```bash
@@ -134,6 +140,13 @@ Weitere Punkte:
 ```bash
 pip install -e ".[dev]"
 pytest
+ruff check src tests     # die im dev-Extra festgelegte Version (läuft auch in der CI)
+
+# Browser-Tests der Oberfläche (tests/e2e; übersprungen ohne Playwright oder Chromium)
+pip install -e ".[dev,e2e]"
+python -m playwright install chromium
+pytest tests/e2e         # fehlgeschlagene Tests hinterlassen einen Screenshot in e2e-failures/
+python scripts/screenshots.py   # erzeugt die README-Screenshots neu
 
 cd frontend
 npm install
@@ -142,7 +155,7 @@ npm run lint     # React-Hook-Regeln (läuft auch in der CI)
 npm run build    # schreibt nach src/pyvistrace/web/static
 ```
 
-Die CI testet bei jedem Push Ubuntu (Python 3.10, 3.14) und Windows (3.12), dazu Torch/Pandas/PIL, Frontend und Wheel. Die volle Matrix mit macOS und allen Python-Versionen läuft montags und per "Run workflow" im Actions-Tab (macOS-Minuten zählen bei privaten Repos zehnfach).
+Die CI testet bei jedem Push Ubuntu (Python 3.10, 3.14) und Windows (3.12), dazu Torch/Pandas/PIL, ruff, die Browser-Tests, Frontend und Wheel. Die volle Matrix mit macOS und allen Python-Versionen läuft montags und per "Run workflow" im Actions-Tab (macOS-Minuten zählen bei privaten Repos zehnfach).
 
 Aufbau:
 

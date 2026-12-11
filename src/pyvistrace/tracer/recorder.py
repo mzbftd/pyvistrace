@@ -55,9 +55,26 @@ class CodeInfo:
 
 
 class _Active:
-    __slots__ = ("call_id", "code", "frame", "info", "depth", "parent_id", "steps", "fps",
-                 "last_line", "last_seq", "line_hits", "n_steps", "truncated", "t_start",
-                 "seq_start", "args", "kind", "stale")
+    __slots__ = (
+        "args",
+        "call_id",
+        "code",
+        "depth",
+        "fps",
+        "frame",
+        "info",
+        "kind",
+        "last_line",
+        "last_seq",
+        "line_hits",
+        "n_steps",
+        "parent_id",
+        "seq_start",
+        "stale",
+        "steps",
+        "t_start",
+        "truncated",
+    )
 
     def __init__(self):
         self.steps: list = []

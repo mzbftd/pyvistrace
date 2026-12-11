@@ -54,7 +54,9 @@ def test_exec_records_python_started_by_another_program(tmp_path, capsys):
     """exec: a launcher process starts python twice, one after the other; both
     are recorded, the exit code of the command is passed through."""
     import sys as _sys
+
     from conftest import write_project
+
     from pyvistrace.store import TraceStore
 
     proj = write_project(tmp_path / "launch", {
@@ -93,7 +95,9 @@ def test_exec_records_python_started_by_another_program(tmp_path, capsys):
 
 def test_exec_sequential_python_processes(tmp_path):
     import sys as _sys
+
     from conftest import write_project
+
     from pyvistrace.store import TraceStore
 
     proj = write_project(tmp_path / "seq", {

@@ -127,6 +127,7 @@ def _cmd_exec(ns) -> int:
 
 def _cmd_runs(ns) -> int:
     import time
+
     from .store.sqlite import TraceStore
     from .tracer.runner import default_db
     db = Path(ns.db) if ns.db else default_db(Path(ns.path).resolve())
@@ -168,7 +169,7 @@ def _hint_other_recordings(root: Path, db: Path) -> None:
     def newest(path: Path) -> float:
         try:
             runs = TraceStore(path).runs()
-        except Exception:
+        except Exception:  # noqa: BLE001 - only a hint: an unreadable file must not stop serve
             return 0.0
         return max((r["started"] or 0.0 for r in runs), default=0.0)
 
@@ -207,6 +208,7 @@ def _pick_port(host: str, requested: int | None) -> int | None:
 
 def _cmd_serve(ns) -> int:
     import uvicorn
+
     from .server import create_app
     from .tracer.runner import default_db
     root = Path(ns.path).resolve()

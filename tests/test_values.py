@@ -122,9 +122,9 @@ def test_ndarray_1d_series_and_nan():
 def test_render_selection():
     from pyvistrace.values import arrays as A
     arr = np.random.default_rng(0).random((2, 3, 16, 16))
-    png, w, h, info = A.render_selection(arr, "1,:,:,:", mode="rgb", channel_axis=0)
+    _png, w, h, info = A.render_selection(arr, "1,:,:,:", mode="rgb", channel_axis=0)
     assert info["mode"] == "rgb" and (w, h) == (16, 16)
-    png, w, h, info = A.render_selection(arr, "0,2,:,:")
+    _png, w, h, info = A.render_selection(arr, "0,2,:,:")
     assert info["mode"] == "heatmap"
 
 

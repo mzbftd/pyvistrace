@@ -2,7 +2,7 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from pyvistrace.values import Serializer, fingerprint  # noqa: E402
+from pyvistrace.values import Serializer, fingerprint
 
 
 def test_tensor_snapshot_image_and_meta():
@@ -46,6 +46,7 @@ def test_inplace_tensor_change_is_detected():
 
 def test_trace_forward_through_nn_call(tmp_path):
     from conftest import write_project
+
     from pyvistrace.store import TraceStore
     from pyvistrace.tracer import run
 

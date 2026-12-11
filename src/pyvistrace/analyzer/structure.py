@@ -14,9 +14,9 @@ from __future__ import annotations
 
 import ast
 import os
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterator
 
 EXCLUDED_DIRS = {
     "__pycache__", "node_modules", "site-packages", "build", "dist",

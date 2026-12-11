@@ -12,7 +12,7 @@ from ..values import Limits
 from .recorder import TraceLimits
 from .session import Session, default_db, report, serve_hint
 
-__all__ = ["run", "default_db"]
+__all__ = ["default_db", "run"]
 
 def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, module: bool = False,
         db: str | os.PathLike | None = None, limits: TraceLimits | None = None,

@@ -6,6 +6,12 @@ pyvistrace shows a Python project as interactive graphs in your browser, from pa
 
 Runs on Windows, macOS and Linux with Python 3.10 to 3.14.
 
+![Functions of a module and the call chains between them](https://raw.githubusercontent.com/mzbftd/pyvistrace/main/docs/screenshots/structure.png)
+
+![Stepping through a recorded call: control flow, source and the values after each line](https://raw.githubusercontent.com/mzbftd/pyvistrace/main/docs/screenshots/debugger.png)
+
+![A NumPy array from the recording, with statistics and a heatmap](https://raw.githubusercontent.com/mzbftd/pyvistrace/main/docs/screenshots/array.png)
+
 ## Install
 
 ```bash
@@ -129,6 +135,13 @@ More details:
 ```bash
 pip install -e ".[dev]"
 pytest
+ruff check src tests     # the version pinned in the dev extra (also run in CI)
+
+# browser tests of the UI (tests/e2e; skipped when Playwright or Chromium is missing)
+pip install -e ".[dev,e2e]"
+python -m playwright install chromium
+pytest tests/e2e         # failed tests leave a screenshot in e2e-failures/
+python scripts/screenshots.py   # regenerates the README screenshots
 
 cd frontend
 npm install
@@ -137,7 +150,7 @@ npm run lint     # React hooks rules (also run in CI)
 npm run build    # writes to src/pyvistrace/web/static
 ```
 
-CI tests every push on Ubuntu (Python 3.10, 3.14) and Windows (3.12), plus torch/pandas/PIL, the frontend and the wheel. The full matrix with macOS and all Python versions runs on Mondays and via "Run workflow".
+CI tests every push on Ubuntu (Python 3.10, 3.14) and Windows (3.12), plus torch/pandas/PIL, ruff, the browser tests, the frontend and the wheel. The full matrix with macOS and all Python versions runs on Mondays and via "Run workflow".
 
 Layout:
 

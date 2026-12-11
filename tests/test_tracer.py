@@ -93,6 +93,7 @@ def test_daemon_thread_calls_keep_their_parent_and_exit_code(tmp_path, backend):
     """A daemon thread still running at exit: its open call must be written so
     the calls it made are not orphaned; the program's exit code is kept."""
     from conftest import write_project
+
     from pyvistrace import cli
 
     proj = write_project(tmp_path / "d", {"main.py": """
@@ -154,7 +155,8 @@ def test_script_sees_sys_path_like_plain_python(tmp_path, monkeypatch):
     (elsewhere / "only_in_cwd.py").write_text("X = 1\n", encoding="utf-8")
     monkeypatch.chdir(elsewhere)
     monkeypatch.setattr("sys.path", [str(elsewhere)] + [p for p in __import__("sys").path[1:]])
-    import io, contextlib
+    import contextlib
+    import io
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         run(str(proj / "main.py"), [], root=proj, db=tmp_path / "t.db", quiet=True)
@@ -192,6 +194,7 @@ def test_run_then_render_arrays_in_the_same_process(tmp_path):
     import subprocess
     import sys as _sys
     import textwrap
+
     from conftest import write_project
 
     proj = write_project(tmp_path / "np", {"requirements.txt": "", "main.py": """
@@ -215,5 +218,6 @@ def test_run_then_render_arrays_in_the_same_process(tmp_path):
         r = c.get('/api/arrays/%d/render' % v['data']['blob'])
         print('STATUS', r.status_code)
     """), encoding="utf-8")
-    out = subprocess.run([_sys.executable, str(check)], capture_output=True, text=True, timeout=120)
+    out = subprocess.run([_sys.executable, str(check)], capture_output=True, text=True, timeout=120,
+                         check=False)  # the assertion below shows stderr on failure
     assert "STATUS 200" in out.stdout, out.stderr[-2000:]

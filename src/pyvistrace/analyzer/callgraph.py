@@ -27,7 +27,7 @@ def _dotted(node: ast.AST) -> str | None:
 
 
 class _Resolver:
-    def __init__(self, project: "Project"):
+    def __init__(self, project: Project):
         self.p = project
         self.by_import_name: dict[str, str] = {}
         for nid, n in project.nodes.items():
@@ -178,7 +178,7 @@ def _scope_nodes(body: list[ast.stmt]):
         stack.extend(ast.iter_child_nodes(node))
 
 
-def _local_types(r: "_Resolver", mod_id: str, scope_id: str | None, def_node, body) -> dict[str, str]:
+def _local_types(r: _Resolver, mod_id: str, scope_id: str | None, def_node, body) -> dict[str, str]:
     """name -> class id for locals whose class is evident:
     ``x = Cls(...)``, ``x = f(...)`` with ``f`` annotated ``-> Cls``,
     ``x: Cls = ...`` and parameters annotated with a project class."""
@@ -244,7 +244,7 @@ def _calls_in_scope(body: list[ast.stmt]):
         stack.extend(ast.iter_child_nodes(node))
 
 
-def build_call_edges(project: "Project") -> list[dict]:
+def build_call_edges(project: Project) -> list[dict]:
     r = _Resolver(project)
     edges: dict[tuple[str, str], dict] = {}
 

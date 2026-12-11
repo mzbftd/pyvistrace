@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import threading
 from pathlib import Path
 
@@ -262,7 +263,7 @@ def create_app(root: str | Path, db: str | Path) -> FastAPI:
 
 
 def _num(x):
-    if isinstance(x, float) and (x != x or x in (float("inf"), float("-inf"))):
+    if isinstance(x, float) and not math.isfinite(x):
         return repr(x)
     if isinstance(x, complex):
         return repr(x)
