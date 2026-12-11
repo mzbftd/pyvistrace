@@ -36,6 +36,7 @@ pyvistrace run -m mein_paket.cli         # oder als Modul
 
 # 2. Oberfläche öffnen
 pyvistrace serve mein_projekt            # öffnet http://127.0.0.1:8765
+pyvistrace serve mein_projekt --used      # nur der Code, den die Aufzeichnung ausgeführt hat (der Hinweis nach `run` setzt das)
 
 # oder beides in einem Schritt
 pyvistrace run --serve mein_projekt/main.py

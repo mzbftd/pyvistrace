@@ -191,7 +191,7 @@ function ChainLegend({ chains, project, active, pinned, onHover, onPin }: {
 }
 
 export function ArchitectureView() {
-  const { project, focus, overview, runId, setFocus, select, selection } = useApp();
+  const { project, focus, overview, runId, setFocus, select, selection, used } = useApp();
   const [positions, setPositions] = useState<Record<string, { x: number; y: number }> | null>(null);
   const [sizes, setSizes] = useState<Record<string, { width: number; height: number }>>({});
   const [hoverChain, setHoverChainNow] = useState<number | null>(null);
@@ -247,7 +247,8 @@ export function ArchitectureView() {
     if (!project || !focus) return null;
     const focusNode = project.nodes[focus];
     const focusAnc = ancestry(project, focus);
-    const items = new Set(focusNode.children.filter((c) => project.nodes[c]?.kind !== "lambda"));
+    // with "only code this run used", what the run did not touch is left out
+    const items = new Set(focusNode.children.filter((c) => project.nodes[c]?.kind !== "lambda" && (!used || used.has(c))));
     const ghosts = new Set<string>();
     const edges: ViewEdge[] = [];
     const runtimePairs = new Set<string>();
@@ -262,6 +263,7 @@ export function ArchitectureView() {
       const rs = representative(project, focusAnc, e.source);
       const rt = representative(project, focusAnc, e.target);
       if (!rs || !rt || rs === rt || rs === focus || rt === focus) continue;
+      if (used && (!used.has(rs) || !used.has(rt))) continue;
       if (!items.has(rs) && !items.has(rt)) continue;
       const key = `${rs}→${rt}`;
       if (runtimePairs.has(key)) continue;
@@ -273,7 +275,7 @@ export function ArchitectureView() {
     }
     edges.push(...statics.values());
     return { items: [...items], ghosts: [...ghosts], edges, chains: flows?.chains ?? [] };
-  }, [project, focus, flows]);
+  }, [project, focus, flows, used]);
 
   useEffect(() => {
     if (!model || !project) return;

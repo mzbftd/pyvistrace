@@ -75,7 +75,8 @@ def serve_hint(root: Path, db_path: Path, db_given: bool) -> str:
         cmd = f"pyvistrace serve \"{shown_s}\"" if " " in shown_s else f"pyvistrace serve {shown_s}"
     if db_given:
         cmd += f" --db \"{db_path}\""
-    return cmd
+    # open on the code the recording used, not the whole project
+    return cmd + " --used"
 
 
 def report(summary: dict, db_given: bool) -> None:

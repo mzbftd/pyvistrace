@@ -47,7 +47,7 @@ def _cmd_run(ns) -> int:
         return 2
     if ns.serve:
         serve_ns = argparse.Namespace(path=summary["root"], db=summary["db"], host="127.0.0.1", port=None,
-                                      no_browser=False)
+                                      no_browser=False, used=True)
         _cmd_serve(serve_ns)
     return summary["exit_code"]
 
@@ -234,6 +234,8 @@ def _cmd_serve(ns) -> int:
     app = create_app(root, db)
     url = f"http://{ns.host}:{ns.port}/"
     print(f"[pyvistrace] serving {root} at {url}  (trace db: {db})", file=sys.stderr)
+    if getattr(ns, "used", False):
+        url += "#used=1"  # only the code the newest recording used
     if not ns.no_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     uvicorn.run(app, host=ns.host, port=ns.port, log_level="warning")
@@ -298,6 +300,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=None, help=f"default: {DEFAULT_PORT} or the next free one")
     s.add_argument("--no-browser", action="store_true")
+    s.add_argument("--used", action="store_true",
+                   help="show only the code the recording used (a switch in the UI turns it off)")
     s.set_defaults(func=_cmd_serve)
     return p
 

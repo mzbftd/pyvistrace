@@ -134,3 +134,16 @@ def test_exec_sequential_python_processes(tmp_path):
         (call,) = store.calls(r["id"], node_id="work:double")
         assert call["ret"]["repr"] == "42"
     assert not (tmp_path / "t.db.claim").exists()
+
+
+def test_serve_hint_opens_only_the_code_the_run_used(tmp_path, monkeypatch):
+    from pyvistrace.cli import build_parser
+    from pyvistrace.tracer.session import serve_hint
+
+    monkeypatch.chdir(tmp_path)
+    assert serve_hint(tmp_path, tmp_path / "t.db", False) == "pyvistrace serve --used"
+    (tmp_path / "proj").mkdir()
+    hint = serve_hint(tmp_path / "proj", tmp_path / "t.db", True)
+    assert hint.startswith("pyvistrace serve proj --db ") and hint.endswith(" --used")
+    assert build_parser().parse_args(["serve", "--used"]).used is True
+    assert build_parser().parse_args(["serve"]).used is False

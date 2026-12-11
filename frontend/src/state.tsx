@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type Overview, type Project, type Run, type ValueSummary } from "./api";
+import { ancestry } from "./format";
 
 export type Selection =
   | { type: "node"; id: string }
@@ -32,6 +33,11 @@ interface AppState {
   /** Open a call (its function in the canvas, selected) at a step, default the first. */
   openCall: (callId: number, nodeId: string, step?: number) => void;
   reload: () => void;
+  /** Show only the code the selected run used (`serve --used`). */
+  usedOnly: boolean;
+  setUsedOnly: (v: boolean) => void;
+  /** Nodes the selected run used, with their ancestors; null when not filtering. */
+  used: Set<string> | null;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -59,10 +65,34 @@ function startFocus(p: Project): string {
   return id;
 }
 
-function readHash(): { focus?: string; call?: number } {
+/** Nodes with recorded calls in a run, and everything above them. */
+function usedNodes(p: Project, o: Overview): Set<string> {
+  const s = new Set<string>();
+  for (const [id, st] of Object.entries(o.node_stats)) {
+    if (!st.calls || !p.nodes[id]) continue;
+    for (const a of ancestry(p, id)) s.add(a);
+  }
+  return s;
+}
+
+/** The deepest node above everything the run used: where its code lives. */
+function usedFocus(p: Project, used: Set<string>): string | null {
+  let id = p.root_id;
+  if (!used.has(id)) return null;
+  for (let guard = 0; guard < 50; guard++) {
+    const n = p.nodes[id];
+    if (n.kind !== "directory") break; // stop at the module: it shows its functions
+    const kids = n.children.filter((c) => used.has(c));
+    if (kids.length !== 1) break;
+    id = kids[0];
+  }
+  return id;
+}
+
+function readHash(): { focus?: string; call?: number; used: boolean } {
   const h = new URLSearchParams(location.hash.slice(1));
   const call = h.get("call");
-  return { focus: h.get("focus") ?? undefined, call: call ? Number(call) : undefined };
+  return { focus: h.get("focus") ?? undefined, call: call ? Number(call) : undefined, used: h.get("used") === "1" };
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -79,6 +109,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // a link to a call shows that call's code, also for module-level calls
   const [codeView, setCodeView] = useState(initial.call !== undefined);
   const [reloadKey, setReloadKey] = useState(0);
+  const [usedOnly, setUsedOnly] = useState(initial.used);
+  // `serve --used` without a focus: open where the run's code is, once
+  const autoFocus = useRef(initial.used && !initial.focus && initial.call === undefined);
 
   useEffect(() => {
     let cancelled = false;
@@ -138,8 +171,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const h = new URLSearchParams();
     if (focus) h.set("focus", focus);
     if (activeCall !== null) h.set("call", String(activeCall));
+    if (usedOnly) h.set("used", "1");
     history.replaceState(null, "", `#${h.toString()}`);
-  }, [focus, activeCall]);
+  }, [focus, activeCall, usedOnly]);
+
+  const used = useMemo(
+    () => {
+      if (!usedOnly || !project || !overview) return null;
+      const s = usedNodes(project, overview);
+      return s.size ? s : null; // a run without calls: nothing to narrow down to
+    },
+    [usedOnly, project, overview],
+  );
+  useEffect(() => {
+    if (!autoFocus.current || !project || !used) return;
+    autoFocus.current = false;
+    const f = usedFocus(project, used);
+    if (f) setFocusRaw(f);
+  }, [project, used]);
 
   const setFocus = useCallback((id: string) => {
     setFocusRaw(id);
@@ -161,8 +210,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       project, error, runs, runId, setRunId, overview, focus, setFocus, selection, select,
       activeCall, setActiveCall, stepIdx, setStepIdx, openCall, codeView, setCodeView,
       reload: () => setReloadKey((k) => k + 1),
+      usedOnly, setUsedOnly, used,
     }),
-    [project, error, runs, runId, overview, focus, setFocus, selection, activeCall, stepIdx, openCall, codeView],
+    [project, error, runs, runId, overview, focus, setFocus, selection, activeCall, stepIdx, openCall, codeView, usedOnly, used],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

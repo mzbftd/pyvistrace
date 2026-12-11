@@ -5,7 +5,7 @@ import { KIND_ICON, ancestry, displayName, isFlowKind } from "../format";
 function TreeItem({ id, depth, open, toggle, filter }: {
   id: string; depth: number; open: Set<string>; toggle: (id: string) => void; filter: Set<string> | null;
 }) {
-  const { project, focus, setFocus, select, overview } = useApp();
+  const { project, focus, setFocus, select, overview, used } = useApp();
   const n = project!.nodes[id];
   const rowRef = useRef<HTMLDivElement | null>(null);
   // keep the open node in view when it was opened from the graph or a link
@@ -14,7 +14,8 @@ function TreeItem({ id, depth, open, toggle, filter }: {
     if (focus === id) rowRef.current?.scrollIntoView({ block: "nearest" });
   }, [focus, id]);
   if (filter && !filter.has(id)) return null;
-  const kids = n.children.filter((c) => project!.nodes[c]?.kind !== "lambda");
+  if (used && !used.has(id)) return null;
+  const kids = n.children.filter((c) => project!.nodes[c]?.kind !== "lambda" && (!used || used.has(c)));
   const isOpen = open.has(id) || (filter !== null && kids.length > 0);
   const calls = overview?.node_stats[id]?.calls;
   return (
@@ -49,7 +50,7 @@ function TreeItem({ id, depth, open, toggle, filter }: {
 }
 
 export function Sidebar() {
-  const { project, focus } = useApp();
+  const { project, focus, runId, usedOnly, setUsedOnly } = useApp();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const toggle = (id: string) =>
@@ -86,6 +87,11 @@ export function Sidebar() {
   return (
     <div className="sidebar">
       <input className="search" placeholder="Search functions, classes…" value={query} onChange={(e) => setQuery(e.target.value)} />
+      {runId !== null && (
+        <label className="used-toggle" title="hide the code the selected run did not run">
+          <input type="checkbox" checked={usedOnly} onChange={(e) => setUsedOnly(e.target.checked)} /> only code this run used
+        </label>
+      )}
       <div className="tree">
         <TreeItem id={project.root_id} depth={0} open={openWithFocus} toggle={toggle} filter={filter} />
       </div>

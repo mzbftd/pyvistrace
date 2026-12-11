@@ -30,6 +30,7 @@ pyvistrace run -m my_package.cli         # or as a module
 
 # 2. open the UI
 pyvistrace serve my_project              # opens http://127.0.0.1:8765
+pyvistrace serve my_project --used       # only the code the recording ran (the hint after `run` adds it)
 
 # or both in one go
 pyvistrace run --serve my_project/main.py

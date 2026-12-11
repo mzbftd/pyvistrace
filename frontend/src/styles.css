@@ -383,3 +383,4 @@ h4.foldable:hover { color: #e6e8eb; }
 .sym-tip a:hover { text-decoration: underline; }
 .sym-actions { margin-top: 6px; }
 .sym-tip .vtype { font-family: var(--code); font-size: 10.5px; color: #8b93a7; background: #252a34; padding: 0 4px; border-radius: 3px; flex-shrink: 0; }
+.used-toggle { display: flex; align-items: center; gap: 6px; margin: 0 8px 6px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
