@@ -106,7 +106,9 @@ def test_ndarray_rgb_chw_and_grid():
     feats = np.random.default_rng(0).normal(size=(16, 8, 8))
     d = snap(feats).data
     assert d["image"]["mode"] == "grid" and d["image"]["tiles"] == 16
-    assert d["image"]["cmap"] == "diverging"
+    assert d["image"]["cmap"] == "viridis"  # previews share one scale
+    from pyvistrace.values import arrays as A
+    assert A.render(feats, "grid")[3]["cmap"] == "diverging"  # the viewer picks per data
 
 
 def test_ndarray_1d_series_and_nan():
@@ -124,6 +126,25 @@ def test_render_selection():
     assert info["mode"] == "rgb" and (w, h) == (16, 16)
     png, w, h, info = A.render_selection(arr, "0,2,:,:")
     assert info["mode"] == "heatmap"
+
+
+def test_opencv_images_are_shown_as_bgr(monkeypatch):
+    import sys
+    import types
+
+    from pyvistrace.values import arrays as A
+    img = np.zeros((8, 8, 3), dtype=np.uint8)
+    img[..., 0] = 255  # pure blue in OpenCV's BGR order
+    rgb_png = A.render(img[..., ::-1], "rgb")[0]
+    assert "channel_order" not in snap(img).data["image"]  # no OpenCV: plain RGB
+    monkeypatch.setitem(sys.modules, "cv2", types.ModuleType("cv2"))
+    d = snap(img).data
+    assert d["image"]["channel_order"] == "bgr"
+    assert A.render(img, "rgb", bgr=True)[0] == rgb_png
+    assert A.render_selection(img, "", mode="rgb", bgr=True)[0] == rgb_png
+    assert "channel_order" not in snap(img.astype(np.float32)).data["image"]
+    bgra = np.zeros((8, 8, 4), dtype=np.uint8)
+    assert A.render(bgra, "rgb", bgr=True)[3]["channel_order"] == "bgr"
 
 
 def test_fingerprint_detects_inplace_change():

@@ -244,8 +244,8 @@ export const api = {
   valueUses: (id: number, run: number) =>
     get<{ items: ValueUse[]; truncated: boolean }>(`/api/values/${id}/uses${q({ run })}`),
   blobUrl: (id: number) => `/api/blobs/${id}`,
-  async render(blob: number, sel: string, mode: string, cmap: string, channelAxis?: number | null) {
-    const r = await fetch(`/api/arrays/${blob}/render${q({ sel, mode, cmap, channel_axis: channelAxis })}`);
+  async render(blob: number, sel: string, mode: string, cmap: string, channelAxis?: number | null, bgr?: boolean) {
+    const r = await fetch(`/api/arrays/${blob}/render${q({ sel, mode, cmap, channel_axis: channelAxis, bgr: bgr || undefined })}`);
     if (!r.ok) {
       const body = await r.json().catch(() => null);
       throw new Error(body?.detail ?? `${r.status}`);

@@ -24,7 +24,7 @@ function NodeLink({ id }: { id: string }) {
 }
 
 function NodeInfo({ id }: { id: string }) {
-  const { project, overview, setFocus } = useApp();
+  const { project, overview, setFocus, focus } = useApp();
   const n = project?.nodes[id];
   const rel = useMemo(() => {
     const callers = new Map<string, number>(), callees = new Map<string, number>();
@@ -70,9 +70,12 @@ function NodeInfo({ id }: { id: string }) {
           {st.errors > 0 && <div className="warn"><span>raised</span><b>{st.errors}</b></div>}
         </div>
       )}
-      <button className="primary" onClick={() => setFocus(id)}>
-        {isFlowKind(n.kind) ? "Open control flow" : "Open"}
-      </button>
+      {/* only for a box that can be opened and is not what the canvas already shows */}
+      {id !== focus && (isFlowKind(n.kind) || n.kind === "module" || n.children.some((c) => project.nodes[c]?.kind !== "lambda")) && (
+        <button className="primary" onClick={() => setFocus(id)}>
+          {isFlowKind(n.kind) ? "Open control flow" : "Open"}
+        </button>
+      )}
       {rel.callers.size > 0 && (<><h4>Called by</h4>{list(rel.callers)}</>)}
       {rel.callees.size > 0 && (<><h4>Calls</h4>{list(rel.callees)}</>)}
     </div>

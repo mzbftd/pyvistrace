@@ -92,7 +92,7 @@ Bedienung:
 
 ### Arrays und Tensoren
 
-- 2-D als Heatmap (viridis; liegen nennenswerte Werte auf beiden Seiten von 0, wie bei Gewichten oder Gradienten, automatisch eine divergierende Skala um 0), `HxWx3`/`CxHxW` als RGB-Bild, `CxHxW` mit vielen Kanälen als Kanalraster
+- 2-D als Heatmap (viridis; liegen nennenswerte Werte auf beiden Seiten von 0, wie bei Gewichten oder Gradienten, automatisch eine divergierende Skala um 0), `HxWx3`/`CxHxW` als RGB-Bild (in Programmen, die OpenCV importieren, werden `uint8`-Bilder als BGR gelesen; der Viewer kann die Kanalreihenfolge umschalten), `CxHxW` mit vielen Kanälen als Kanalraster
 - Beliebige Dimensionen: pro Achse festlegen, ob sie angezeigt oder auf einen Index fixiert wird
 - Zoom mit scharfen Pixeln, Farbleiste, Wert unter dem Mauszeiger
 - Min, Max, Mittelwert, Standardabweichung, Anzahl NaN/Inf, Histogramm; 1-D-Daten als Linienplot

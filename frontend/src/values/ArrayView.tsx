@@ -67,6 +67,7 @@ function Slicer({ data }: { data: ValueData }) {
   const [roles, setRoles] = useState<AxisRole[]>(() => defaultRoles(shape, defaultMode(data)));
   const [cmap, setCmap] = useState("auto");
   const [channelAxis, setChannelAxis] = useState<number | null>(null);
+  const [bgr, setBgr] = useState<boolean>(data.image?.channel_order === "bgr");
   const [img, setImg] = useState<{ url: string; info: RenderInfo } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number | "fit">("fit");
@@ -88,7 +89,7 @@ function Slicer({ data }: { data: ValueData }) {
     let url: string | null = null;
     const ca = chan !== null ? viewAxes.indexOf(chan) : null;
     api
-      .render(blob, sel, mode, cmap, ca)
+      .render(blob, sel, mode, cmap, ca, mode === "rgb" && bgr)
       .then((r) => {
         url = r.url;
         if (!cancelled) {
@@ -102,7 +103,7 @@ function Slicer({ data }: { data: ValueData }) {
       if (url) setTimeout(() => URL.revokeObjectURL(url!), 30000);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blob, sel, mode, cmap, chan, valid]);
+  }, [blob, sel, mode, cmap, chan, valid, bgr]);
 
   // raw values for hover read-out when the view is a plain 2-D slice
   useEffect(() => {
@@ -164,6 +165,15 @@ function Slicer({ data }: { data: ValueData }) {
             {shape.length >= 3 && <option value="grid">channel grid</option>}
           </select>
         </label>
+        {mode === "rgb" && (
+          <label title="OpenCV keeps colour images in BGR order">
+            channels{" "}
+            <select value={bgr ? "bgr" : "rgb"} onChange={(e) => setBgr(e.target.value === "bgr")}>
+              <option value="rgb">RGB</option>
+              <option value="bgr">BGR (OpenCV)</option>
+            </select>
+          </label>
+        )}
         {mode !== "rgb" && (
           <label>
             colors{" "}

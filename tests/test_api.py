@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -66,6 +68,10 @@ def test_array_render(tmp_path):
     img = c.get(f"/api/blobs/{v['image']['blob']}")
     assert img.headers["content-type"] == "image/png"
     data_blob = v["data"]["blob"]
+    r_bgr = c.get(f"/api/arrays/{data_blob}/render",
+                  params={"sel": "1,:,:,:", "mode": "rgb", "channel_axis": 0, "bgr": "true"})
+    assert r_bgr.status_code == 200
+    assert json.loads(r_bgr.headers["X-Render-Info"])["channel_order"] == "bgr"
     r = c.get(f"/api/arrays/{data_blob}/render", params={"sel": "1,:,:,:", "mode": "rgb", "channel_axis": 0})
     assert r.status_code == 200 and r.content[:4] == b"\x89PNG"
     cells = c.get(f"/api/arrays/{data_blob}/cells", params={"sel": "0,0,:,:"}).json()

@@ -75,6 +75,12 @@ def _module_loaded(name: str):
     return sys.modules.get(name)
 
 
+def _looks_bgr(arr) -> bool:
+    """A HxWx3/4 uint8 array in a program that uses OpenCV is almost always BGR(A)."""
+    return ("cv2" in sys.modules and arr.dtype.name == "uint8" and arr.ndim == 3
+            and arr.shape[-1] in (3, 4) and arr.shape[0] > 4 and arr.shape[1] > 4)
+
+
 class Serializer:
     def __init__(self, limits: Limits | None = None):
         self.limits = limits or Limits()
@@ -282,7 +288,9 @@ class Serializer:
                 d["values"] = _tolist(arr)
             # keep only one level of images for nested arrays to bound size
             if depth <= 1:
-                rendered = A.render(arr)
+                # previews (thumbnails) share one colour scale so they compare at a glance;
+                # the full viewer re-renders with automatic/diverging scales on demand
+                rendered = A.render(arr, cmap="viridis", bgr=_looks_bgr(arr))
                 if rendered is not None:
                     png, w, h_, info = rendered
                     blobs.append(("image/png", png))

@@ -86,7 +86,7 @@ Working with it:
 
 ### Arrays and tensors
 
-- 2-D as heatmap (viridis; a diverging scale around 0 when both signs matter, as for weights or gradients), `HxWx3` / `CxHxW` as RGB image, `CxHxW` with many channels as a channel grid
+- 2-D as heatmap (viridis; a diverging scale around 0 when both signs matter, as for weights or gradients), `HxWx3` / `CxHxW` as RGB image (in programs that import OpenCV, `uint8` images are read as BGR; the viewer can switch the channel order), `CxHxW` with many channels as a channel grid
 - Any number of dimensions: per axis, show it or fix it to an index
 - Zoom with sharp pixels, colour bar, value under the cursor
 - Min, max, mean, standard deviation, NaN/Inf counts, histogram; 1-D data as a line plot

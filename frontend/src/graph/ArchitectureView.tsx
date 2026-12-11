@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Background, BaseEdge, Controls, EdgeLabelRenderer, Handle, MarkerType, MiniMap, Position, ReactFlow,
   type Edge, type EdgeProps, type Node, type NodeProps,
@@ -192,14 +192,29 @@ export function ArchitectureView() {
   const { project, focus, overview, runId, setFocus, select, selection } = useApp();
   const [positions, setPositions] = useState<Record<string, { x: number; y: number }> | null>(null);
   const [sizes, setSizes] = useState<Record<string, { width: number; height: number }>>({});
-  const [hoverChain, setHoverChain] = useState<number | null>(null);
+  const [hoverChain, setHoverChainNow] = useState<number | null>(null);
+  // Hovering re-renders the edges, which makes the browser report a short
+  // leave/enter on the edge under the cursor. Clearing only after a short
+  // pause and ignoring re-entry of the same chain stops the flicker.
+  const leaveTimer = useRef<number | null>(null);
+  const setHoverChain = useCallback((chain: number | null) => {
+    if (leaveTimer.current !== null) {
+      window.clearTimeout(leaveTimer.current);
+      leaveTimer.current = null;
+    }
+    if (chain === null) {
+      leaveTimer.current = window.setTimeout(() => setHoverChainNow(null), 120);
+    } else {
+      setHoverChainNow((cur) => (cur === chain ? cur : chain));
+    }
+  }, []);
   const [pinnedChain, setPinnedChain] = useState<number | null>(null);
   const { data: flows } = useAsync(() => (runId !== null && focus ? api.flows(runId, focus) : null), [runId, focus]);
   const manual = useManualLayout(project && focus ? `arch|${project.root}|${focus}` : null);
 
   useEffect(() => {
     setPinnedChain(null);
-    setHoverChain(null);
+    setHoverChainNow(null);
   }, [focus, runId]);
 
   const model = useMemo(() => {

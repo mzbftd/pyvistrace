@@ -231,8 +231,15 @@ def default_view(arr: np.ndarray) -> tuple[str, np.ndarray, str] | None:
     return "grid", a, desc
 
 
-def render(arr: np.ndarray, mode: str | None = None, cmap: str = "auto"):
-    """Returns (png bytes, width, height, info) or None."""
+def _bgr_to_rgb(a: np.ndarray) -> np.ndarray:
+    """Swap the first and third channel (OpenCV stores colour images as BGR/BGRA)."""
+    return a[..., [2, 1, 0, 3][: a.shape[-1]]]
+
+
+def render(arr: np.ndarray, mode: str | None = None, cmap: str = "auto", bgr: bool = False):
+    """Returns (png bytes, width, height, info) or None.
+
+    ``bgr``: the channels of an RGB view are in OpenCV order and get swapped."""
     if mode is None:
         view = default_view(arr)
         if view is None:
@@ -243,7 +250,9 @@ def render(arr: np.ndarray, mode: str | None = None, cmap: str = "auto"):
     if mode == "heatmap":
         png, w, h, info = heatmap_png(data, cmap)
     elif mode == "rgb":
-        png, w, h, info = rgb_png(data)
+        png, w, h, info = rgb_png(_bgr_to_rgb(data) if bgr else data)
+        if bgr:
+            info["channel_order"] = "bgr"
     else:
         png, w, h, info = grid_png(data, cmap)
     info.update(mode=mode, view=desc)
@@ -262,7 +271,7 @@ def parse_selection(sel: str, ndim: int) -> tuple:
 
 
 def render_selection(arr: np.ndarray, sel: str, mode: str = "auto", cmap: str = "auto",
-                     channel_axis: int | None = None):
+                     channel_axis: int | None = None, bgr: bool = False):
     idx = parse_selection(sel, arr.ndim)
     sub = arr[idx]
     if sub.ndim == 1:
@@ -274,6 +283,6 @@ def render_selection(arr: np.ndarray, sel: str, mode: str = "auto", cmap: str = 
             if channel_axis is not None and channel_axis != sub.ndim - 1:
                 sub = np.moveaxis(sub, channel_axis, -1)
             if sub.shape[-1] in (3, 4):
-                return render(sub, "rgb")
+                return render(sub, "rgb", bgr=bgr)
         return render(sub, "grid", cmap)
     raise ValueError(f"selection leaves {sub.ndim} dimensions; keep at most 3")

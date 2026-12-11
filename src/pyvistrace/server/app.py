@@ -189,10 +189,10 @@ def create_app(root: str | Path, db: str | Path) -> FastAPI:
 
     @app.get("/api/arrays/{blob_id}/render")
     def render(blob_id: int, sel: str = "", mode: str = "auto", cmap: str = "auto",
-               channel_axis: int | None = None):
+               channel_axis: int | None = None, bgr: bool = False):
         A, arr = load_array(blob_id)
         try:
-            result = A.render_selection(arr, sel, mode, cmap, channel_axis)
+            result = A.render_selection(arr, sel, mode, cmap, channel_axis, bgr)
             sub = arr[A.parse_selection(sel, arr.ndim)]
         except (ValueError, IndexError, TypeError) as exc:
             raise HTTPException(400, str(exc)) from None

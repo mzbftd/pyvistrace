@@ -11,6 +11,7 @@ import { ResetLayoutButton, useManualLayout } from "./manualLayout";
 import { resolveNode } from "../format";
 import { Splitter } from "../Splitter";
 import { ModuleViewToggle } from "../panels/ModuleViewToggle";
+import { highlightBlock, highlightLines } from "../highlight";
 
 /** colour of the edge the current step came by */
 const LAST_EDGE = "#e76624";
@@ -43,7 +44,7 @@ function StmtNode({ data }: NodeProps<Node<StmtData>>) {
       ) : (
         <>
           <span className="stmt-line">{n.lineno}</span>
-          <pre className="stmt-code">{n.label}</pre>
+          <pre className="stmt-code">{highlightBlock(n.label)}</pre>
           {data.hits > 0 && <span className="stmt-hits" title="executions in this run">{data.hits}×</span>}
         </>
       )}
@@ -343,6 +344,7 @@ function SourcePane({ detail, steps, stepIdx, onLine, widthPct }: {
     return m;
   }, [steps, stepIdx]);
   const visitedLines = useMemo(() => new Set(steps?.steps.map((s) => s.line) ?? []), [steps]);
+  const highlighted = useMemo(() => highlightLines(src.lines), [src.lines]);
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: "nearest" });
   }, [cur?.line]);
@@ -363,7 +365,7 @@ function SourcePane({ detail, steps, stepIdx, onLine, widthPct }: {
           >
             <span className="src-hits">{h ? `${h}×` : ""}</span>
             <span className="src-no">{ln}</span>
-            <code className="src-text">{text || " "}</code>
+            <code className="src-text">{text ? highlighted[i] : " "}</code>
             {ann && <span className="src-ann" title={ann}>{ann.length > 90 ? ann.slice(0, 89) + "…" : ann}</span>}
           </div>
         );

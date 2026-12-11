@@ -343,3 +343,14 @@ h4.foldable:hover { color: #e6e8eb; }
 .react-flow__edge-path.edge-last { animation: edge-flow 0.6s linear infinite; }
 @keyframes edge-flow { to { stroke-dashoffset: -13; } }
 .cfg-label.last { color: #ffb088 !important; font-weight: 700; border: 1px solid #e76624; }
+
+/* syntax highlighting (source pane and control-flow boxes) */
+.hl-kw { color: #c792ea; }
+.hl-builtin { color: #82aaff; }
+.hl-str { color: #c3e88d; }
+.hl-comment { color: #6b7394; font-style: italic; }
+.hl-num { color: #f78c6c; }
+.hl-deco { color: #ffcb6b; }
+.hl-defname { color: #82aaff; font-weight: 600; }
+.hl-self { color: #f07178; }
+.stmt.dimmed .stmt-code span { opacity: 0.85; }
