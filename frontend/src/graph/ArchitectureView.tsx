@@ -90,7 +90,9 @@ function FlowEdgeView({ id, sourceX, sourceY, targetX, targetY, data, markerEnd 
         interactionWidth={16}
         style={{
           stroke: d.color,
-          strokeWidth: d.emphasis ? d.width + 1.5 : d.width,
+          // constant width: arrowheads scale with the stroke and would jump on hover
+          strokeWidth: d.width,
+          filter: d.emphasis ? `drop-shadow(0 0 3px ${d.color})` : undefined,
           strokeDasharray: d.dashed ? "5 4" : undefined,
           opacity: d.dim ? 0.12 : 1,
           transition: "opacity 120ms",
