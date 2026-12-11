@@ -195,20 +195,44 @@ export function ArchitectureView() {
   const [positions, setPositions] = useState<Record<string, { x: number; y: number }> | null>(null);
   const [sizes, setSizes] = useState<Record<string, { width: number; height: number }>>({});
   const [hoverChain, setHoverChainNow] = useState<number | null>(null);
-  // Hovering re-renders the edges, which makes the browser report a short
-  // leave/enter on the edge under the cursor. Clearing only after a short
-  // pause and ignoring re-entry of the same chain stops the flicker.
+  // The hovered chain follows the pointer over all edge hit areas under it, not
+  // just the topmost one: where the hit areas of two chains overlap, the chain
+  // already shown stays until the pointer leaves it, so small movements do not
+  // flip between them. Clearing waits a moment to ride over tiny gaps.
   const leaveTimer = useRef<number | null>(null);
-  const setHoverChain = useCallback((chain: number | null) => {
+  const presentSince = useRef(new Map<number, number>());
+  const moveCount = useRef(0);
+  const hoverChainsAt = useCallback((x: number, y: number) => {
+    const chains: number[] = [];
+    for (const el of document.elementsFromPoint(x, y)) {
+      if (!el.classList.contains("react-flow__edge-interaction")) continue;
+      const m = /(?:^|\s)chain-(\d+)(?:\s|$)/.exec(el.parentElement?.getAttribute("class") ?? "");
+      if (m) chains.push(Number(m[1]));
+    }
     if (leaveTimer.current !== null) {
       window.clearTimeout(leaveTimer.current);
       leaveTimer.current = null;
     }
-    if (chain === null) {
+    // since which pointer move each chain has been under the pointer without a break
+    const since = new Map<number, number>();
+    const step = ++moveCount.current;
+    for (const c of chains) since.set(c, presentSince.current.get(c) ?? step);
+    presentSince.current = since;
+    if (chains.length === 0) {
       leaveTimer.current = window.setTimeout(() => setHoverChainNow(null), 120);
     } else {
-      setHoverChainNow((cur) => (cur === chain ? cur : chain));
+      // keep the shown chain; when it is left, take the one that has been under the
+      // pointer longest, so where several chains fan out we settle instead of cycling
+      const steadiest = chains.reduce((a, c) => (since.get(c)! < since.get(a)! ? c : a));
+      setHoverChainNow((cur) => (cur !== null && chains.includes(cur) ? cur : steadiest));
     }
+  }, []);
+  const hoverLegend = useCallback((chain: number | null) => {
+    if (leaveTimer.current !== null) {
+      window.clearTimeout(leaveTimer.current);
+      leaveTimer.current = null;
+    }
+    setHoverChainNow(chain);
   }, []);
   const [pinnedChain, setPinnedChain] = useState<number | null>(null);
   const { data: flows } = useAsync(() => (runId !== null && focus ? api.flows(runId, focus) : null), [runId, focus]);
@@ -359,11 +383,19 @@ export function ArchitectureView() {
         edge: e,
       },
       markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
+      className: runtime ? `chain-${e.chain}` : undefined,
     };
   });
 
   return (
-    <div className="arch-wrap">
+    <div
+      className="arch-wrap"
+      onPointerMove={(ev) => {
+        // the legend sets the hovered chain itself
+        if (!(ev.target as Element).closest(".chain-legend")) hoverChainsAt(ev.clientX, ev.clientY);
+      }}
+      onPointerLeave={() => hoverLegend(null)}
+    >
       <ReactFlow
         key={focus}
         nodes={nodes}
@@ -381,11 +413,7 @@ export function ArchitectureView() {
           const pn = project.nodes[n.id];
           if (pn.children.length || isFlowKind(pn.kind)) setFocus(n.id);
         }}
-        onEdgeMouseEnter={(_, e) => {
-          const ve = (e.data as unknown as { edge: ViewEdge }).edge;
-          if (ve.chain !== null) setHoverChain(ve.chain);
-        }}
-        onEdgeMouseLeave={() => setHoverChain(null)}
+
         onEdgeClick={(_, e) => {
           const ve = (e.data as unknown as { edge: ViewEdge }).edge;
           select({
@@ -420,7 +448,7 @@ export function ArchitectureView() {
         project={project}
         active={activeChain}
         pinned={pinnedChain}
-        onHover={setHoverChain}
+        onHover={hoverLegend}
         onPin={(i) => setPinnedChain((p) => (p === i ? null : i))}
       />
     </div>
