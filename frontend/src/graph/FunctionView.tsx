@@ -12,6 +12,7 @@ import { resolveNode } from "../format";
 import { Splitter } from "../Splitter";
 import { ModuleViewToggle } from "../panels/ModuleViewToggle";
 import { highlightBlock, highlightLines } from "../highlight";
+import { SymbolHover } from "../panels/SymbolHover";
 
 /** colour of the edge the current step came by */
 const LAST_EDGE = "#e76624";
@@ -37,6 +38,7 @@ function StmtNode({ data }: NodeProps<Node<StmtData>>) {
   const terminal = n.kind === "entry" || n.kind === "exit";
   return (
     <div
+      data-lines={n.lineno !== undefined ? `${n.lineno}-${n.end_lineno ?? n.lineno}` : undefined}
       className={`stmt kind-${n.kind}${data.active ? " active" : ""}${data.visited ? " visited" : ""}${data.dimmed ? " dimmed" : ""}${data.returnedFrom ? " returned-from" : ""}`}
       title={n.label}
     >
@@ -372,6 +374,7 @@ function SourcePane({ detail, steps, stepIdx, onLine, widthPct }: {
           <div
             key={ln}
             ref={active ? activeRef : undefined}
+            data-line={ln}
             className={`src-line${active ? " active" : ""}${steps && visitedLines.has(ln) ? " visited" : ""}`}
             onClick={() => onLine(ln)}
           >
@@ -510,7 +513,7 @@ function StepBar({ call, steps, stepIdx, setStepIdx, loops }: {
   );
 }
 export function FunctionView() {
-  const { focus, runId, activeCall, stepIdx, setStepIdx } = useApp();
+  const { focus, runId, activeCall, stepIdx, setStepIdx, setFocus } = useApp();
   const { data: detail, error } = useAsync(() => (focus ? api.node(focus, runId) : null), [focus, runId]);
   const call = useCall(activeCall).data;
   const callMatches = call !== null && detail !== null && (call.node_id === detail.id || call.node_id.startsWith(detail.id + "@"));
@@ -535,6 +538,17 @@ export function FunctionView() {
 
   if (error) return <div className="center-msg error">{error}</div>;
   if (!detail) return <div className="center-msg">Loading…</div>;
+
+  // the value a variable of the recorded call has at the current step
+  const valueOf = (name: string) => {
+    if (!steps || !call) return undefined;
+    for (let i = Math.min(stepIdx, steps.steps.length - 1); i >= 0; i--) {
+      const ch = steps.steps[i].changes.find((c) => c.name === name);
+      if (ch) return ch.value ? { step: `value after step ${stepIdx + 1} (set in line ${steps.steps[i].line})`, v: ch.value } : undefined;
+    }
+    const arg = call.args.find((a) => a.name === name);
+    return arg?.value ? { step: "argument of this call", v: arg.value } : undefined;
+  };
 
   const jumpToLine = (line: number) => {
     if (!steps) return;
@@ -572,6 +586,7 @@ export function FunctionView() {
         </label>
       </div>
       <div className="fv-body" ref={bodyRef}>
+        <SymbolHover className="sym-scope" source={detail} valueOf={valueOf} onOpen={setFocus}>
         <div className="fv-graph">
           {detail.cfg ? (
             <ReactFlowProvider>
@@ -596,6 +611,7 @@ export function FunctionView() {
             <SourcePane detail={detail} steps={steps} stepIdx={stepIdx} onLine={jumpToLine} widthPct={srcPct} />
           </>
         )}
+        </SymbolHover>
       </div>
     </div>
   );

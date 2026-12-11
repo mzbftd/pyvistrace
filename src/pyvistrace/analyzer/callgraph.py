@@ -246,6 +246,7 @@ def _calls_in_scope(body: list[ast.stmt]):
 
 def build_call_edges(project: Project) -> list[dict]:
     r = _Resolver(project)
+    project.resolver = r
     edges: dict[tuple[str, str], dict] = {}
 
     def add(src: str, dst: str, line: int):

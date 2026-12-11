@@ -85,6 +85,7 @@ Working with it:
 - The search box above the calls finds calls by value: `7`, `n=7`, `ValueError`, `float64[96`.
 - Click an arrow in the architecture graph: every call along it, with arguments in and return value out.
 - Expand a value: lists, dicts, objects and dataclasses as trees, arrays and tensors as images. Below it: where the same value goes, e.g. returned by one function, passed into the next.
+- Hover a name in the source or in a statement box: where it is defined (parameter, local, function, method, attribute set on `self`, import, builtin), with signature and doc; while stepping, the variable's current value. "open" goes to the definition.
 - "history" on a local: every value it had during the call, with its line; numbers also as a curve. Click to jump to that step.
 - Boxes can be dragged; the layout is remembered per view. "Auto layout" restores it.
 - A run recorded while the page is open shows up as "New run N: show".

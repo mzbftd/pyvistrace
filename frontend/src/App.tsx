@@ -32,6 +32,7 @@ function HelpButton() {
               <dt>Drag boxes</dt><dd>arrange the view yourself; "Auto layout" restores it</dd>
               <dt>Click a recorded call (bottom)</dt><dd>step through it line by line with ← / → or the slider</dd>
               <dt>Debugger keys</dt><dd><b>F10</b> / → / n step over (past the end: back in the caller) · <b>F11</b> / i step into the line's next call · <b>Shift+F11</b> / o step out · <b>Shift+F10</b> / ← / p step back · <b>u</b> to the end of the current loop</dd>
+              <dt>Hover a name in the code</dt><dd>where it is defined (parameter, variable, function, attribute, import), its signature and doc; while stepping, its current value; "open" goes to the definition</dd>
               <dt>Click a source line</dt><dd>jump to its next execution</dd>
               <dt>Search above the calls</dt><dd>find calls by value: <code>7</code>, <code>n=7</code>, <code>ValueError</code></dd>
               <dt>Expand a value</dt><dd>arrays and tensors as images, objects as trees; below it, where the same value appears elsewhere</dd>

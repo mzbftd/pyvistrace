@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from .. import __version__
 from ..analyzer.cfg import build_cfg
 from ..analyzer.structure import Project, analyze_project
+from ..analyzer.symbols import symbols_for
 from ..store.sqlite import TraceStore
 from .flows import compute_flows
 
@@ -96,6 +97,8 @@ def create_app(root: str | Path, db: str | Path) -> FastAPI:
                 cfg = build_cfg(tree, src, name, None if n.kind == "module" else n.lineno)
                 if cfg is not None:
                     out["cfg"] = cfg
+                # where the names used here are defined (hover help)
+                out.update(symbols_for(p, id))
         if run is not None and state.store is not None:
             out["line_hits"] = state.store.line_hits(run, id)
         return out

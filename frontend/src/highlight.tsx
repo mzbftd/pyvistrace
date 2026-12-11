@@ -32,9 +32,9 @@ const TOKEN = new RegExp(
   "g",
 );
 
-function span(cls: string, text: string, key: number): ReactNode {
+function span(cls: string, text: string, key: number, sym?: string): ReactNode {
   return (
-    <span key={key} className={`hl-${cls}`}>
+    <span key={key} className={`hl-${cls}`} data-sym={sym}>
       {text}
     </span>
   );
@@ -53,6 +53,8 @@ export function highlightLine(line: string, state: HlState): ReactNode[] {
     state.tq = null;
   }
   let prevWord = "";
+  // the dotted name a name token belongs to (`np.random.rand`), for the hover help
+  let lastName: { end: number; sym: string | undefined } | null = null;
   TOKEN.lastIndex = pos;
   let m: RegExpExecArray | null;
   while ((m = TOKEN.exec(line))) {
@@ -76,11 +78,18 @@ export function highlightLine(line: string, state: HlState): ReactNode[] {
     else if (g.num) out.push(span("num", text, k++));
     else if (g.deco) out.push(span("deco", text, k++));
     else if (g.name) {
-      if (prevWord === "def" || prevWord === "class") out.push(span("defname", text, k++));
-      else if (KEYWORDS.has(text)) out.push(span("kw", text, k++));
-      else if (text === "self" || text === "cls") out.push(span("self", text, k++));
-      else if (BUILTINS.has(text)) out.push(span("builtin", text, k++));
-      else out.push(text);
+      const before = line.slice(lastName ? lastName.end : 0, m.index);
+      let sym: string | undefined = text;
+      if (/^\s*\.\s*$/.test(before) && lastName) sym = lastName.sym && `${lastName.sym}.${text}`;
+      else if (/\.\s*$/.test(before)) sym = undefined; // attribute of an expression: f().x
+      if (prevWord === "def" || prevWord === "class") out.push(span("defname", text, k++, sym));
+      else if (KEYWORDS.has(text)) {
+        out.push(span("kw", text, k++));
+        sym = undefined;
+      } else if (text === "self" || text === "cls") out.push(span("self", text, k++, sym));
+      else if (BUILTINS.has(text)) out.push(span("builtin", text, k++, sym));
+      else out.push(span("id", text, k++, sym));
+      lastName = { end: m.index + text.length, sym };
       prevWord = text;
       pos = m.index + text.length;
       continue;

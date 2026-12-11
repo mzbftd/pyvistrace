@@ -51,10 +51,40 @@ export interface Cfg {
   end_lineno: number;
 }
 
+/** Where a name used in the code is defined (hover help). Fields depend on `kind`. */
+export interface SymbolInfo {
+  kind: "param" | "local" | "closure" | "function" | "method" | "class" | "module" | "attribute" | "import" | "global" | "builtin";
+  name?: string;
+  /** project node to open */
+  target?: string;
+  file?: string;
+  line?: number;
+  /** lines where a variable is assigned */
+  lines?: number[];
+  signature?: string;
+  doc?: string;
+  annotation?: string;
+  default?: string;
+  star?: string;
+  /** enclosing function of a closure variable */
+  scope?: string;
+  /** class of a local, when evident */
+  type?: string;
+  type_target?: string;
+  /** attribute: [method, line] where it is assigned */
+  places?: [string, number][];
+  class?: string;
+  via_import?: number;
+}
+
 export interface NodeDetail extends PNode {
   source?: { start: number; lines: string[] };
   cfg?: Cfg;
   line_hits?: Record<string, number>;
+  /** dotted name -> definition, as meant in the node's own scope */
+  symbols?: Record<string, SymbolInfo>;
+  /** line -> dotted name -> definition, where a nested function means something else */
+  by_line?: Record<string, Record<string, SymbolInfo>>;
 }
 
 export interface Run {

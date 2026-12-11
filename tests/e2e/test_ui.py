@@ -177,3 +177,32 @@ def test_step_back_past_the_start_lands_on_the_call_without_an_edge(page, base_u
     s = _debugger_state(page)
     assert s["active"] == s["returnedFrom"]  # back on the calling statement itself
     assert s["lastEdges"] == 0
+
+
+def test_hover_help_on_names(page, base_url):
+    """Hovering a name shows where it is defined, its value while stepping,
+    and opens the definition."""
+    open_view(page, base_url, "main:Pipeline.run")
+    page.locator(".call-row").first.click()
+    in_function(page, "Pipeline.run")
+    page.keyboard.press("n")
+    page.keyboard.press("n")
+    at_statement(page, "sobel")
+
+    def tip_for(selector):
+        page.mouse.move(5, 500)
+        page.wait_for_selector(".sym-tip", state="detached")
+        page.locator(selector).first.hover()
+        return page.wait_for_selector(".sym-tip").inner_text()
+
+    t = tip_for('.source-pane [data-sym="self.step"]')
+    assert "def Pipeline.step" in t and "main.py:17" in t
+    t = tip_for('.source-pane [data-sym="smooth"]')
+    assert "assigned in line 24" in t and "value after step 3" in t and "float64[96, 96]" in t
+    t = tip_for('.source-pane [data-sym="self.sigma"]')
+    assert "set in __init__" in t
+    # in a box of the control-flow graph, then go to the definition
+    t = tip_for('.stmt-code [data-sym="blur"]')
+    assert "filters.py:24" in t
+    page.locator(".sym-tip a", has_text="open").click()
+    page.wait_for_function("() => document.querySelector('.fv-title b')?.textContent === 'blur'")

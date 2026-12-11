@@ -357,3 +357,29 @@ h4.foldable:hover { color: #e6e8eb; }
 
 /* the statement whose call the step just returned from (step out / over past the end) */
 .stmt.returned-from { outline: 2px solid #e76624; outline-offset: 1px; opacity: 1; }
+
+/* hover help on names in code */
+.sym-scope { display: contents; }
+[data-sym] { cursor: help; }
+.sym-tip {
+  position: fixed; z-index: 1000; max-width: 470px; min-width: 200px; padding: 8px 10px;
+  background: #1b1f27; border: 1px solid #343a46; border-radius: 6px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  font-size: 12px; line-height: 1.45; color: var(--text, #e6e8eb); pointer-events: auto;
+}
+.sym-tip code { font-family: var(--code); font-size: 12px; word-break: break-word; }
+.sym-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.sym-kind { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: #8b93a7; flex-shrink: 0; }
+.sym-kind.k-function, .sym-kind.k-method { color: #82aaff; }
+.sym-kind.k-class { color: #ffcb6b; }
+.sym-kind.k-param, .sym-kind.k-local, .sym-kind.k-closure { color: #c3e88d; }
+.sym-kind.k-attribute { color: #f07178; }
+.sym-kind.k-import, .sym-kind.k-builtin, .sym-kind.k-global { color: #c792ea; }
+.sym-line { margin-top: 3px; }
+.sym-doc { margin-top: 5px; color: #c8ccd4; font-style: italic; }
+.sym-value { margin-top: 6px; padding-top: 6px; border-top: 1px solid #2a2f3a; }
+.sym-value-row { display: flex; gap: 6px; align-items: flex-start; margin-top: 2px; }
+.sym-value-row img { width: 40px; height: 40px; object-fit: contain; image-rendering: pixelated; flex-shrink: 0; border-radius: 3px; }
+.sym-tip a { color: #82aaff; cursor: pointer; }
+.sym-tip a:hover { text-decoration: underline; }
+.sym-actions { margin-top: 6px; }
+.sym-tip .vtype { font-family: var(--code); font-size: 10.5px; color: #8b93a7; background: #252a34; padding: 0 4px; border-radius: 3px; flex-shrink: 0; }

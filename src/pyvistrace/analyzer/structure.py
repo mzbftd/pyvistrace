@@ -70,6 +70,8 @@ class Project:
     sources: dict[str, str]
     errors: dict[str, str]
     call_edges: list[dict] = field(default_factory=list)
+    # name resolution built with the call graph, reused for the hover help
+    resolver: object | None = field(default=None, repr=False)
 
     @property
     def root_id(self) -> str:

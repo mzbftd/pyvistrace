@@ -91,6 +91,7 @@ Bedienung:
 - Das Suchfeld über der Aufrufliste findet Aufrufe nach Wert: `7`, `n=7`, `ValueError`, `float64[96`.
 - Eine Kante im Architekturgraphen anklicken: Für jeden Aufruf entlang dieser Kante werden Argumente und Rückgabewert angezeigt.
 - Werte aufklappen: Listen, Dicts, Objekte und Dataclasses als Baum; Arrays und Tensoren als Bild. Darunter steht, wo derselbe Wert sonst noch vorkommt: welcher Aufruf ihn zurückgegeben hat und an welche er weitergereicht wurde.
+- Mit der Maus über einen Namen im Quelltext oder in einer Box: wo er definiert ist (Parameter, lokale Variable, Funktion, Methode, an `self` gesetztes Attribut, Import, Builtin), mit Signatur und Doku; beim Steppen auch der aktuelle Wert der Variablen. "open" springt zur Definition.
 - "history" an einer lokalen Variablen: alle Werte, die sie während des Aufrufs hatte, mit Zeile; Zahlen auch als Kurve. Ein Klick springt zu dem Schritt.
 - Kästen lassen sich verschieben; die Anordnung merkt sich der Browser pro Ansicht. "Auto layout" stellt die automatische Anordnung wieder her.
 - Wird bei offener Seite ein neuer Lauf aufgezeichnet, erscheint oben "New run N: show".
