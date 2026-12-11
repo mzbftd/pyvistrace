@@ -233,14 +233,15 @@ function CfgGraph({ detail, steps, stepIdx, returnedFrom }: {
   }, [steps, detail]);
 
   // the edge the current step arrived by: previous step's block -> this one.
-  // Coming back out of a call we did not arrive by an edge: the calling
-  // statement is outlined instead.
+  // Coming back out of a call, the calling statement is outlined; the edge runs
+  // from it, and there is none when we are back on that same statement.
   const returnedFromId = returnedFrom !== null ? stepNodeId(detail, returnedFrom) : null;
   const lastEdge = useMemo(() => {
-    if (returnedFrom !== null) return null;
     if (!steps || !steps.steps[stepIdx]) return null;
     const cur = stepNodeId(detail, steps.steps[stepIdx].line);
-    const prev = stepIdx === 0 ? "entry" : stepNodeId(detail, steps.steps[stepIdx - 1].line);
+    const prev = returnedFrom !== null
+      ? stepNodeId(detail, returnedFrom)
+      : stepIdx === 0 ? "entry" : stepNodeId(detail, steps.steps[stepIdx - 1].line);
     return cur && prev && cur !== prev ? `${prev}>${cur}` : null;
   }, [steps, stepIdx, detail, returnedFrom]);
 
