@@ -67,6 +67,13 @@ def test_array_render(tmp_path):
     assert v["shape"] == [2, 3, 8, 8]
     img = c.get(f"/api/blobs/{v['image']['blob']}")
     assert img.headers["content-type"] == "image/png"
+    # blob ids repeat when a recording is replaced: revalidate by content, never "immutable"
+    assert img.headers["cache-control"] == "no-cache"
+    again = c.get(f"/api/blobs/{v['image']['blob']}", headers={"If-None-Match": img.headers["etag"]})
+    assert again.status_code == 304
+    page = c.get("/")
+    if page.headers.get("content-type", "").startswith("text/html") and "pyvistrace</title>" in page.text:
+        assert page.headers["cache-control"] == "no-cache"
     data_blob = v["data"]["blob"]
     r_bgr = c.get(f"/api/arrays/{data_blob}/render",
                   params={"sel": "1,:,:,:", "mode": "rgb", "channel_axis": 0, "bgr": "true"})

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import threading
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -219,15 +220,22 @@ def create_app(root: str | Path, db: str | Path) -> FastAPI:
         flat = sub.reshape(-1)[:max_cells]
         return {"shape": list(sub.shape), "values": [_num(x) for x in flat.tolist()],
                 "truncated": sub.size > max_cells}
+
     @app.get("/api/blobs/{blob_id}")
-    def blob(blob_id: int):
+    def blob(blob_id: int, request: Request):
         b = store_or_404().blob(blob_id)
         if b is None:
             raise HTTPException(404, "unknown blob")
         mime, data = b
         if mime != "image/png":
             raise HTTPException(415, "not an image")
-        return Response(data, media_type=mime, headers={"Cache-Control": "max-age=31536000, immutable"})
+        # ids restart when a recording is replaced, so the id alone must not be cached
+        # forever: revalidate by content
+        etag = '"' + hashlib.sha1(data).hexdigest() + '"'
+        headers = {"Cache-Control": "no-cache", "ETag": etag}
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers=headers)
+        return Response(data, media_type=mime, headers=headers)
 
     # -- frontend ------------------------------------------------------------------
     index = STATIC_DIR / "index.html"
@@ -241,7 +249,8 @@ def create_app(root: str | Path, db: str | Path) -> FastAPI:
             f = (STATIC_DIR / path).resolve()
             if path and f.is_file() and STATIC_DIR in f.parents:
                 return FileResponse(f)
-            return FileResponse(index)
+            # always revalidate the page, so an updated install loads its new assets
+            return FileResponse(index, headers={"Cache-Control": "no-cache"})
     else:
         @app.get("/", include_in_schema=False)
         def missing_frontend():
