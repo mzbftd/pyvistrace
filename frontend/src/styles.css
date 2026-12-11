@@ -354,3 +354,6 @@ h4.foldable:hover { color: #e6e8eb; }
 .hl-defname { color: #82aaff; font-weight: 600; }
 .hl-self { color: #f07178; }
 .stmt.dimmed .stmt-code span { opacity: 0.85; }
+
+/* the statement whose call the step just returned from (step out / over past the end) */
+.stmt.returned-from { outline: 2px solid #e76624; outline-offset: 1px; opacity: 1; }

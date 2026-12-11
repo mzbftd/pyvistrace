@@ -28,6 +28,8 @@ interface StmtData extends Record<string, unknown> {
   active: boolean;
   visited: boolean;
   dimmed: boolean;
+  /** the statement whose call we just returned from */
+  returnedFrom: boolean;
 }
 
 function StmtNode({ data }: NodeProps<Node<StmtData>>) {
@@ -35,7 +37,7 @@ function StmtNode({ data }: NodeProps<Node<StmtData>>) {
   const terminal = n.kind === "entry" || n.kind === "exit";
   return (
     <div
-      className={`stmt kind-${n.kind}${data.active ? " active" : ""}${data.visited ? " visited" : ""}${data.dimmed ? " dimmed" : ""}`}
+      className={`stmt kind-${n.kind}${data.active ? " active" : ""}${data.visited ? " visited" : ""}${data.dimmed ? " dimmed" : ""}${data.returnedFrom ? " returned-from" : ""}`}
       title={n.label}
     >
       <Handle type="target" position={Position.Top} />
@@ -181,7 +183,11 @@ function ordered(cfg: Cfg): CfgNode[] {
   return [...cfg.nodes].sort((a, b) => rank(a) - rank(b));
 }
 
-function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: StepsResponse | null; stepIdx: number }) {
+function CfgGraph({ detail, steps, stepIdx, returnedFrom }: {
+  detail: NodeDetail; steps: StepsResponse | null; stepIdx: number;
+  /** line of the statement whose call we just came back from, if we did */
+  returnedFrom: number | null;
+}) {
   const [lay, setLay] = useState<{ nodes: Record<string, { x: number; y: number }>; routes: Record<string, Route> } | null>(null);
   const { setCenter, getZoom, getViewport } = useReactFlow();
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -226,13 +232,17 @@ function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: Steps
     return s;
   }, [steps, detail]);
 
-  // the edge the current step arrived by: previous step's block -> this one
+  // the edge the current step arrived by: previous step's block -> this one.
+  // Coming back out of a call we did not arrive by an edge: the calling
+  // statement is outlined instead.
+  const returnedFromId = returnedFrom !== null ? stepNodeId(detail, returnedFrom) : null;
   const lastEdge = useMemo(() => {
+    if (returnedFrom !== null) return null;
     if (!steps || !steps.steps[stepIdx]) return null;
     const cur = stepNodeId(detail, steps.steps[stepIdx].line);
     const prev = stepIdx === 0 ? "entry" : stepNodeId(detail, steps.steps[stepIdx - 1].line);
     return cur && prev && cur !== prev ? `${prev}>${cur}` : null;
-  }, [steps, stepIdx, detail]);
+  }, [steps, stepIdx, detail, returnedFrom]);
 
   // keep the active statement in view while stepping
   const lastCentered = useRef<string | null>(null);
@@ -272,6 +282,7 @@ function CfgGraph({ detail, steps, stepIdx }: { detail: NodeDetail; steps: Steps
         active: n.id === activeId,
         visited: visited.has(n.id),
         dimmed: steps !== null && !visited.has(n.id) && n.kind !== "entry" && n.kind !== "exit",
+        returnedFrom: n.id === returnedFromId,
       },
     };
   });
@@ -375,7 +386,7 @@ function SourcePane({ detail, steps, stepIdx, onLine, widthPct }: {
 }
 
 /** Where "step out" landed: lets "into" skip calls of that line that already returned. */
-let resumePoint: { callId: number; step: number; doneSeq: number } = { callId: -1, step: -1, doneSeq: -1 };
+let resumePoint: { callId: number; step: number; doneSeq: number; fromLine?: number } = { callId: -1, step: -1, doneSeq: -1 };
 
 function StepBar({ call, steps, stepIdx, setStepIdx, loops }: {
   call: Call; steps: StepsResponse; stepIdx: number; setStepIdx: (i: number) => void;
@@ -400,7 +411,7 @@ function StepBar({ call, steps, stepIdx, setStepIdx, loops }: {
   }, [call.id, stepIdx]);
   const go = (place: Place | null) => {
     if (!place || !project) return;
-    resumePoint = { callId: place.callId, step: place.step, doneSeq: place.doneSeq ?? -1 };
+    resumePoint = { callId: place.callId, step: place.step, doneSeq: place.doneSeq ?? -1, fromLine: place.fromLine };
     openCall(place.callId, resolveNode(project, place.nodeId) ?? place.nodeId, place.step);
   };
 
@@ -563,7 +574,16 @@ export function FunctionView() {
         <div className="fv-graph">
           {detail.cfg ? (
             <ReactFlowProvider>
-              <CfgGraph detail={detail} steps={steps} stepIdx={stepIdx} />
+              <CfgGraph
+                detail={detail}
+                steps={steps}
+                stepIdx={stepIdx}
+                returnedFrom={
+                  steps && call && resumePoint.callId === call.id && resumePoint.step === stepIdx
+                    ? resumePoint.fromLine ?? null
+                    : null
+                }
+              />
             </ReactFlowProvider>
           ) : (
             <div className="center-msg">No control flow available.</div>

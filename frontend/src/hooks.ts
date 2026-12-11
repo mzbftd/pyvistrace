@@ -93,6 +93,8 @@ export interface Place {
   step: number;
   /** returning into the middle of a line: calls of that line up to here are done */
   doneSeq?: number;
+  /** returning from a call: the caller's line that made it */
+  fromLine?: number;
 }
 
 /** The caller, at the line that made this call (step out / step back past the start). */
@@ -103,7 +105,8 @@ export async function callerLine(call: Call): Promise<Place | null> {
   psteps.steps.forEach((s, i) => {
     if (s.seq < call.seq_start) idx = i;
   });
-  return { callId: parent.id, nodeId: parent.node_id, step: Math.max(0, idx), doneSeq: call.seq_end };
+  const step = Math.max(0, idx);
+  return { callId: parent.id, nodeId: parent.node_id, step, doneSeq: call.seq_end, fromLine: psteps.steps[step]?.line };
 }
 
 /** The caller, at the first line after this call returned (step over past the end). */
@@ -111,7 +114,13 @@ export async function afterReturn(call: Call): Promise<Place | null> {
   if (call.parent_id === null) return null;
   const [parent, psteps] = await Promise.all([loadCall(call.parent_id), loadSteps(call.parent_id)]);
   const next = psteps.steps.findIndex((s) => s.seq > call.seq_end);
-  if (next >= 0) return { callId: parent.id, nodeId: parent.node_id, step: next };
+  if (next >= 0) {
+    let from: number | undefined;
+    psteps.steps.forEach((s) => {
+      if (s.seq < call.seq_start) from = s.line;
+    });
+    return { callId: parent.id, nodeId: parent.node_id, step: next, fromLine: from };
+  }
   // the call was the caller's last line: stay on that line
   return callerLine(call);
 }
