@@ -15,7 +15,7 @@ Läuft auf Windows, macOS und Linux mit Python 3.10 bis 3.14.
 ## Installation
 
 ```bash
-pip install pyvistrace                                   # sobald auf PyPI veröffentlicht
+pip install pyvistrace
 pip install git+https://github.com/mzbftd/pyvistrace.git   # aktueller Stand aus dem Repo
 ```
 

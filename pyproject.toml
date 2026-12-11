@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pyvistrace"
-version = "0.1.0"
+version = "0.1.1"
 description = "Visualize Python projects down to the statement level, including the data flowing between functions."
 readme = "README.md"
 requires-python = ">=3.10"
