@@ -125,18 +125,30 @@ def _debugger_state(page):
     })""")
 
 
+def in_function(page, title: str):
+    """Wait until the debugger shows a call of `title` and takes keys: the step
+    bar is mounted and a statement is active. Keys pressed before that are lost."""
+    page.wait_for_function("""(t) => document.querySelector('.fv-title b')?.textContent === t
+      && document.querySelector('.step-kids') && document.querySelector('.stmt.active')""", arg=title)
+
+
+def at_statement(page, text: str):
+    page.wait_for_function("(t) => document.querySelector('.stmt.active .stmt-code')?.textContent.includes(t)",
+                           arg=text)
+
+
 def test_step_out_outlines_the_calling_statement(page, base_url):
     open_view(page, base_url, "main:Pipeline.run")
     page.locator(".call-row").first.click()
-    page.wait_for_selector(".stmt.active")
+    in_function(page, "Pipeline.run")
     # step into the blur step: run's 2nd line calls self.step("blur", ...)
     page.keyboard.press("n")
-    page.wait_for_timeout(300)
-    assert "blur" in _debugger_state(page)["active"][0]
+    at_statement(page, "blur")
+    page.wait_for_selector(".step-kids >> text=Pipeline.step")  # the line's calls are known
     page.keyboard.press("i")
-    page.wait_for_function("() => document.querySelector('.fv-title b')?.textContent === 'Pipeline.step'")
+    in_function(page, "Pipeline.step")
     page.keyboard.press("o")
-    page.wait_for_function("() => document.querySelector('.fv-title b')?.textContent === 'Pipeline.run'")
+    in_function(page, "Pipeline.run")
     page.wait_for_selector(".stmt.returned-from")
     # edges are drawn once the nodes are measured; a straight vertical edge has a
     # zero-width box, which Playwright calls hidden, so only wait for it to exist
@@ -147,7 +159,8 @@ def test_step_out_outlines_the_calling_statement(page, base_url):
     assert s["lastEdges"] == 1  # and the edge between them
     # a normal step forgets where we came from
     page.keyboard.press("n")
-    page.wait_for_timeout(300)
+    at_statement(page, "threshold")
+    page.wait_for_selector(".edge-last", state="attached")  # edges follow the nodes a frame later
     s = _debugger_state(page)
     assert s["returnedFrom"] == [] and s["lastEdges"] == 1
 
@@ -155,10 +168,12 @@ def test_step_out_outlines_the_calling_statement(page, base_url):
 def test_step_back_past_the_start_lands_on_the_call_without_an_edge(page, base_url):
     open_view(page, base_url, "filters:blur")
     page.locator(".call-row").first.click()
-    page.wait_for_selector(".stmt.active")
+    in_function(page, "blur")
     page.keyboard.press("p")
-    page.wait_for_function("() => document.querySelector('.fv-title b')?.textContent === 'Pipeline.step'")
+    in_function(page, "Pipeline.step")
     page.wait_for_selector(".stmt.returned-from")
+    page.wait_for_selector(".react-flow__edge", state="attached")  # edges drawn: "no edge-last" means something
+    page.wait_for_timeout(300)
     s = _debugger_state(page)
     assert s["active"] == s["returnedFrom"]  # back on the calling statement itself
     assert s["lastEdges"] == 0
