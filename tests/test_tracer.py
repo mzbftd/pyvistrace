@@ -182,3 +182,38 @@ def test_pyvistrace_folder_is_git_ignored(sample_project):
     run(str(sample_project / "main.py"), [], root=sample_project, quiet=True)
     ignore = sample_project / ".pyvistrace" / ".gitignore"
     assert ignore.read_text(encoding="utf-8").strip().endswith("*")
+
+
+def test_run_then_render_arrays_in_the_same_process(tmp_path):
+    """run --serve: after the traced program imported numpy, the server in the
+    same process must still render arrays. Needs a fresh process, as numpy is
+    already loaded in the test process."""
+    pytest.importorskip("numpy")
+    import subprocess
+    import sys as _sys
+    import textwrap
+    from conftest import write_project
+
+    proj = write_project(tmp_path / "np", {"requirements.txt": "", "main.py": """
+        import numpy as np
+
+        def make():
+            return np.linspace(0, 1, 64).reshape(8, 8)
+
+        make()
+    """})
+    check = tmp_path / "check.py"
+    check.write_text(textwrap.dedent(f"""
+        from pyvistrace.tracer import run
+        from pyvistrace.server import create_app
+        from fastapi.testclient import TestClient
+        db = {str(tmp_path / 't.db')!r}
+        run({str(proj / 'main.py')!r}, [], db=db, quiet=True)
+        c = TestClient(create_app({str(proj)!r}, db))
+        call = c.get('/api/runs/1/calls', params={{'node': 'main:make'}}).json()['items'][0]
+        v = c.get('/api/values/%d' % call['ret']['id']).json()
+        r = c.get('/api/arrays/%d/render' % v['data']['blob'])
+        print('STATUS', r.status_code)
+    """), encoding="utf-8")
+    out = subprocess.run([_sys.executable, str(check)], capture_output=True, text=True, timeout=120)
+    assert "STATUS 200" in out.stdout, out.stderr[-2000:]

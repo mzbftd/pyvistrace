@@ -48,3 +48,85 @@ def test_runs_keep_deletes_old_runs_and_unused_values(sample_project, tmp_path, 
         for st in store.steps(c["id"])["steps"]:
             for ch in st["changes"]:
                 assert ch["value"] is None or store.value(ch["value"]["id"]) is not None
+
+
+def test_exec_records_python_started_by_another_program(tmp_path, capsys):
+    """exec: a launcher process starts python twice, one after the other; both
+    are recorded, the exit code of the command is passed through."""
+    import sys as _sys
+    from conftest import write_project
+    from pyvistrace.store import TraceStore
+
+    proj = write_project(tmp_path / "launch", {
+        "requirements.txt": "",
+        "work.py": """
+            import sys
+
+            def double(x):
+                return 2 * x
+
+            print(double(int(sys.argv[1])))
+        """,
+        "launcher.py": f"""
+            import subprocess, sys
+            py = {_sys.executable!r}
+            subprocess.check_call([py, "work.py", "3"])
+            subprocess.check_call([py, "work.py", "4"])
+            sys.exit(5)
+        """,
+    })
+    db = tmp_path / "t.db"
+    import os
+    old = os.getcwd()
+    os.chdir(proj)
+    try:
+        # the launcher itself is python too: it is recorded first; its children
+        # run while it holds the recording slot, so they are skipped
+        code = cli.main(["exec", "--root", str(proj), "--db", str(db), "--", _sys.executable, "launcher.py"])
+    finally:
+        os.chdir(old)
+    assert code == 5
+    runs = sorted(TraceStore(db).runs(), key=lambda r: r["id"])
+    assert len(runs) == 1 and runs[0]["status"] == "exit"
+    assert "recorded 1 process" in capsys.readouterr().err
+
+
+def test_exec_sequential_python_processes(tmp_path):
+    import sys as _sys
+    from conftest import write_project
+    from pyvistrace.store import TraceStore
+
+    proj = write_project(tmp_path / "seq", {
+        "requirements.txt": "",
+        "work.py": """
+            def double(x):
+                return 2 * x
+
+            double(21)
+        """,
+    })
+    db = tmp_path / "t.db"
+    # a shell-like launcher that is not python: run two python processes in a row
+    script = proj / ("run.bat" if _sys.platform == "win32" else "run.sh")
+    py = _sys.executable
+    if _sys.platform == "win32":
+        script.write_text(f'@echo off\r\n"{py}" work.py\r\n"{py}" work.py\r\n', encoding="ascii")
+        cmd = [str(script)]
+    else:
+        script.write_text(f'#!/bin/sh\n"{py}" work.py\n"{py}" work.py\n', encoding="ascii")
+        script.chmod(0o755)
+        cmd = [str(script)]
+    import os
+    old = os.getcwd()
+    os.chdir(proj)
+    try:
+        assert cli.main(["exec", "--root", str(proj), "--db", str(db), "--", *cmd]) == 0
+    finally:
+        os.chdir(old)
+    store = TraceStore(db)
+    runs = sorted(store.runs(), key=lambda r: r["id"])
+    assert len(runs) == 2
+    for r in runs:
+        (call,) = store.calls(r["id"], node_id="work:double")
+        assert call["ret"]["repr"] == "42"
+    assert not (tmp_path / "t.db.claim").exists()

@@ -39,13 +39,90 @@ def _cmd_run(ns) -> int:
         record_lines=not ns.no_lines, include=ns.include or [], exclude=ns.exclude or [],
     )
     vlimits = Limits(max_array_bytes=int(ns.max_array_mb * 2**20))
-    summary = run(ns.target, ns.args, root=ns.root, module=ns.module, db=ns.db, limits=limits,
-                  value_limits=vlimits, backend=ns.backend)
+    try:
+        summary = run(ns.target, ns.args, root=ns.root, module=ns.module, db=ns.db, limits=limits,
+                      value_limits=vlimits, backend=ns.backend)
+    except FileNotFoundError as exc:
+        print(f"[pyvistrace] {exc}", file=sys.stderr)
+        return 2
     if ns.serve:
         serve_ns = argparse.Namespace(path=summary["root"], db=summary["db"], host="127.0.0.1", port=None,
                                       no_browser=False)
         _cmd_serve(serve_ns)
     return summary["exit_code"]
+
+
+def _cmd_exec(ns) -> int:
+    """Run any command; Python processes it starts record themselves."""
+    import os
+    import subprocess
+
+    from .store.sqlite import TraceStore, ensure_dir
+    from .tracer import TraceLimits
+    from .tracer.runner import _guess_root
+    from .tracer.session import default_db, limits_to_dict, serve_hint
+    from .values import Limits
+
+    cmd = list(ns.command)
+    if cmd and cmd[0] == "--":
+        cmd = cmd[1:]
+    if not cmd:
+        print("[pyvistrace] exec needs a command, e.g.: pyvistrace exec -- run_tests.bat", file=sys.stderr)
+        return 2
+    root = Path(ns.root).resolve() if ns.root else _guess_root(Path.cwd() / "_")
+    db = Path(ns.db).resolve() if ns.db else default_db(root)
+    ensure_dir(db.parent)
+    claim = Path(str(db) + ".claim")
+    if claim.exists():
+        claim.unlink()  # left over from a process that was killed
+    before = (TraceStore(db).latest_run() or 0) if db.exists() else 0
+
+    limits = TraceLimits(
+        max_calls=ns.max_calls, max_steps_per_call=ns.max_steps, max_line_hits=ns.max_line_hits,
+        max_depth=ns.max_depth, record_lines=not ns.no_lines, include=ns.include or [], exclude=ns.exclude or [],
+    )
+    vlimits = Limits(max_array_bytes=int(ns.max_array_mb * 2**20))
+    boot_dir = Path(__file__).resolve().parent / "_boot"
+    cfg = {"root": str(root), "db": str(db), "pkg_parent": str(Path(__file__).resolve().parents[1]),
+           "limits": limits_to_dict(limits, vlimits), "backend": ns.backend, "quiet": False}
+    env = dict(os.environ)
+    env["PYVISTRACE_EXEC"] = json.dumps(cfg)
+    env["PYTHONPATH"] = os.pathsep.join([str(boot_dir)] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
+    print(f"[pyvistrace] running {' '.join(cmd)} (root: {root}); Python processes it starts are recorded",
+          file=sys.stderr)
+    # resolve the program like a shell would (PATH, current folder, PATHEXT);
+    # Windows runs .bat/.cmd files only through cmd.exe
+    import shutil
+    exe = str(Path(cmd[0]).resolve()) if Path(cmd[0]).is_file() else shutil.which(cmd[0])
+    if exe is not None:
+        cmd = [exe, *cmd[1:]]
+        if os.name == "nt" and exe.lower().endswith((".bat", ".cmd")):
+            cmd = [os.environ.get("COMSPEC", "cmd.exe"), "/c", *cmd]
+    try:
+        code = subprocess.call(cmd, env=env)
+    except FileNotFoundError:
+        print(f"[pyvistrace] command not found: {cmd[0]}", file=sys.stderr)
+        return 127
+    finally:
+        if claim.exists():
+            claim.unlink()
+
+    store = TraceStore(db) if db.exists() else None
+    runs = [r for r in (store.runs() if store else []) if r["id"] > before]
+    if not runs:
+        print("[pyvistrace] no Python process was recorded. Did the command start Python from this "
+              "environment's PATH, or with a Python older than 3.10?", file=sys.stderr)
+        return code
+    newest = max(runs, key=lambda r: r["id"])
+    if code != 0 and newest["status"] == "ok":
+        # sys.exit(n) inside the program is not visible to the in-process hook
+        store.conn.execute("UPDATE runs SET status='exit', error=? WHERE id=?",
+                           (f"exit code {code}", newest["id"]))
+        store.conn.commit()
+    print(f"[pyvistrace] recorded {len(runs)} process(es): run {', '.join(str(r['id']) for r in sorted(runs, key=lambda r: r['id']))}",
+          file=sys.stderr)
+    print(f"[pyvistrace] view it with: {serve_hint(root, db, bool(ns.db))}", file=sys.stderr)
+    return code
 
 
 def _cmd_runs(ns) -> int:
@@ -188,6 +265,22 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("target")
     r.add_argument("args", nargs=argparse.REMAINDER)
     r.set_defaults(func=_cmd_run)
+
+    x = sub.add_parser("exec", help="run any command (batch file, script, test runner) and record the "
+                                    "Python processes it starts")
+    x.add_argument("--root", help="project root (default: nearest folder with pyproject/.git/... from here)")
+    x.add_argument("--db", help="trace database (default: <root>/.pyvistrace/trace.db)")
+    x.add_argument("--include", action="append", help="additional path to trace (repeatable)")
+    x.add_argument("--exclude", action="append", help="path inside the root not to trace (repeatable)")
+    x.add_argument("--max-calls", type=int, default=200_000)
+    x.add_argument("--max-depth", type=int, default=400)
+    x.add_argument("--max-steps", type=int, default=2_000)
+    x.add_argument("--max-line-hits", type=int, default=50)
+    x.add_argument("--max-array-mb", type=float, default=16.0)
+    x.add_argument("--no-lines", action="store_true")
+    x.add_argument("--backend", choices=["monitoring", "settrace"], help=argparse.SUPPRESS)
+    x.add_argument("command", nargs=argparse.REMAINDER, help="the command, after --")
+    x.set_defaults(func=_cmd_exec)
 
     rn = sub.add_parser("runs", help="list recorded runs, delete old ones")
     rn.add_argument("path", nargs="?", default=".")

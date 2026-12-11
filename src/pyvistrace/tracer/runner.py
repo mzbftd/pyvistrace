@@ -8,21 +8,11 @@ import sys
 import traceback
 from pathlib import Path
 
-from ..analyzer.structure import analyze_project
-from ..store.sqlite import TraceWriter
-from ..values import Limits, Serializer
-from .backends import make_backend
-from .recorder import Recorder, TraceLimits
+from ..values import Limits
+from .recorder import TraceLimits
+from .session import Session, default_db, report, serve_hint
 
-
-def default_db(root: str | os.PathLike) -> Path:
-    base = Path(root).resolve()
-    db = base / ".pyvistrace" / "trace.db"
-    legacy = base / ".pygraph" / "trace.db"  # recordings from before the rename
-    if not db.exists() and legacy.exists():
-        return legacy
-    return db
-
+__all__ = ["run", "default_db"]
 
 def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, module: bool = False,
         db: str | os.PathLike | None = None, limits: TraceLimits | None = None,
@@ -37,15 +27,15 @@ def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, 
         script = Path(target).resolve()
         if not script.exists():
             raise FileNotFoundError(target)
-        root = Path(root).resolve() if root else _guess_root(script)
-    db_path = Path(db) if db else default_db(root)
-
-    project = analyze_project(root)
-    writer = TraceWriter(db_path)
-    recorder = Recorder(root, writer, project, limits, Serializer(value_limits))
-    be = make_backend(recorder, backend)
+        if script.is_dir() and not (script / "__main__.py").exists():
+            raise FileNotFoundError(
+                f"{target} is a folder without __main__.py: give the script to run, "
+                f"e.g. pyvistrace run {Path(target) / 'main.py'}")
+        # a folder (with __main__.py) is itself the place to start looking
+        root = Path(root).resolve() if root else _guess_root(script / "__main__.py" if script.is_dir() else script)
     argv = [target, *args]
-    run_id = writer.begin_run(argv, os.getcwd(), root, sys.version.split()[0], be.name)
+    session = Session(root, db, argv, limits=limits, value_limits=value_limits, backend=backend)
+    db_path = session.db_path
 
     saved_argv = sys.argv[:]
     saved_modules = set(sys.modules)
@@ -61,8 +51,8 @@ def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, 
 
     status, error, exit_code = "ok", None, 0
     if not quiet:
-        print(f"[pyvistrace] tracing {target} (root: {root}, backend: {be.name})", file=sys.stderr)
-    be.start()
+        print(f"[pyvistrace] tracing {target} (root: {root}, backend: {session.backend.name})", file=sys.stderr)
+    session.start()
     try:
         if module:
             runpy.run_module(target, run_name="__main__", alter_sys=True)
@@ -81,43 +71,23 @@ def run(target: str, args: list[str], *, root: str | os.PathLike | None = None, 
     except BaseException:
         status, error, exit_code = "error", traceback.format_exc(limit=30), 1
     finally:
-        be.stop()
-        recorder.close_open_calls()
+        summary = session.stop(status, error, exit_code)
         sys.argv = saved_argv
         if saved_path0 is not None and sys.path and sys.path[0] == path_entry:
             sys.path[0] = saved_path0
-        # forget modules the program imported so a later run re-imports them
+        # forget the project's own modules so a later run in this process sees
+        # fresh code; libraries stay loaded (numpy and other C extensions
+        # cannot be imported twice in one process, which `run --serve` needs)
+        root_s = os.path.normcase(str(Path(root).resolve())) + os.sep
         for name in [m for m in sys.modules if m not in saved_modules]:
-            del sys.modules[name]
-    stats = recorder.stats()
-    writer.end_run(status, error, stats)
-    writer.close()
-    summary = {"run_id": run_id, "status": status, "error": error, "exit_code": exit_code,
-               "db": str(db_path), "root": str(root), **stats}
+            origin = getattr(sys.modules.get(name), "__file__", None) or ""
+            if name == "__main__" or os.path.normcase(os.path.abspath(origin)).startswith(root_s):
+                del sys.modules[name]
     if not quiet:
-        print(f"[pyvistrace] run {run_id}: {status}, {stats['calls']} calls recorded -> {db_path}",
-              file=sys.stderr)
-        if stats["skipped_calls"]:
-            why = []
-            if stats["skipped_depth"]:
-                why.append(f"{stats['skipped_depth']} deeper than --max-depth {stats['max_depth']}")
-            if stats["saturated"]:
-                why.append(f"limit of {stats['max_calls']} calls (--max-calls) reached")
-            print(f"[pyvistrace] {stats['skipped_calls']} calls not recorded: {'; '.join(why)}", file=sys.stderr)
+        report(summary, db is not None)
         if error and status == "error":
             print(error, file=sys.stderr)
-        try:
-            shown = Path(root).relative_to(Path.cwd().resolve())
-        except ValueError:
-            shown = Path(root)
-        shown_s = str(shown)
-        if shown_s == ".":
-            serve_cmd = "pyvistrace serve"
-        else:
-            serve_cmd = f"pyvistrace serve \"{shown_s}\"" if " " in shown_s else f"pyvistrace serve {shown_s}"
-        if db is not None:
-            serve_cmd += f" --db \"{db_path}\""
-        print(f"[pyvistrace] view it with: {serve_cmd}", file=sys.stderr)
+        print(f"[pyvistrace] view it with: {serve_hint(Path(root), db_path, db is not None)}", file=sys.stderr)
     return summary
 
 

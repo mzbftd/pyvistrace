@@ -28,9 +28,19 @@ pyvistrace serve my_project              # opens http://127.0.0.1:8765
 # or both in one go
 pyvistrace run --serve my_project/main.py
 
+# tests: pytest is a module
+pyvistrace run -m pytest tests/
+
+# programs started indirectly (batch files, shell scripts, tox, launchers):
+# every Python process the command starts records itself
+pyvistrace exec -- run_tests.bat
+pyvistrace exec -- make test
+
 # optional: just the static structure as JSON
 pyvistrace analyze my_project
 ```
+
+`exec` hooks into Python start-up (via `sitecustomize` on `PYTHONPATH`), so it works for any Python 3.10+ the command runs, also from another virtual environment. One process records at a time: processes started one after another become separate runs; processes started while another is recording (worker pools, a Python launcher's children) are skipped. With `exec` the root is found from the current folder.
 
 Recordings live in `<project>/.pyvistrace/trace.db` (SQLite). Every `pyvistrace run` adds a run; pick it in the top right of the UI. Identical values are stored once across runs.
 

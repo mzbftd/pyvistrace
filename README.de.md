@@ -34,9 +34,19 @@ pyvistrace serve mein_projekt            # öffnet http://127.0.0.1:8765
 # oder beides in einem Schritt
 pyvistrace run --serve mein_projekt/main.py
 
+# Tests: pytest ist ein Modul
+pyvistrace run -m pytest tests/
+
+# indirekt gestartete Programme (Batch-Dateien, Shell-Skripte, tox, Starter):
+# jeder Python-Prozess, den der Befehl startet, zeichnet sich selbst auf
+pyvistrace exec -- run_tests.bat
+pyvistrace exec -- make test
+
 # optional: nur die statische Struktur als JSON
 pyvistrace analyze mein_projekt
 ```
+
+`exec` klinkt sich beim Start von Python ein (über `sitecustomize` im `PYTHONPATH`) und funktioniert so mit jedem Python ab 3.10, das der Befehl startet, auch aus einer anderen virtuellen Umgebung. Es zeichnet immer ein Prozess auf: nacheinander gestartete Prozesse werden eigene Läufe, Prozesse, die starten, während ein anderer aufzeichnet (Worker-Pools, Kindprozesse eines Python-Starters), werden übersprungen. Die Wurzel wird bei `exec` ab dem aktuellen Ordner gesucht.
 
 Die Aufzeichnung liegt in `<projekt>/.pyvistrace/trace.db` (SQLite). Jeder `pyvistrace run` legt einen neuen Lauf an; in der Oberfläche wählt man ihn oben rechts aus. Gleiche Werte werden über Läufe hinweg nur einmal gespeichert.
 
